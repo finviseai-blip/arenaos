@@ -73,11 +73,11 @@ function auth(signup){
 }
 const features=[
  ['trophy','Host a Tournament','Set the rules, upload your poster and open team registrations.','host-tournament','Create tournament'],
- ['people','Join a Tournament','Find a competition and register your full team.','join-tournament','Explore tournaments'],
- ['collection','All Registered Tournaments','Browse events with teams or find your registered tournaments and ID cards.','registered-tournaments','View tournaments'],
+ ['people','Join a Tournament','Find a competition and register your team.','join-tournament','Explore tournaments'],
+ ['collection','View Registered Tournaments','Browse events with teams or find your registered tournaments and ID cards.','registered-tournaments','View tournaments'],
  ['clipboard-check','My Hosted Tournaments','Manage your drafts, registrations and player rosters.','my-tournaments','Manage tournaments']]
 function dashboard(){
- main.innerHTML=`<section class="profile">${/^https:\/\/[a-z0-9.-]+\.googleusercontent\.com\//i.test(user.profile_picture)?`<img src="${esc(user.profile_picture)}" alt="Profile">`:`<span class="avatar">${esc(user.full_name[0].toUpperCase())}</span>`}<div><h1>Welcome, ${esc(user.full_name)}</h1><small>${esc(user.email)}</small></div></section><section class="grid features">${features.map(([i,n,d,url,a])=>`<a class="tile" href="${url}.html"><span class="symbol">${icon(i)}</span><h2>${n}</h2><p>${d}</p><span class="go">${a} ${icon('arrow-up-right')}</span></a>`).join('')}</section>`
+ main.innerHTML=`<section class="profile">${/^https:\/\/[a-z0-9.-]+\.googleusercontent\.com\//i.test(user.profile_picture)?`<img src="${esc(user.profile_picture)}" alt="Profile">`:`<span class="avatar">${esc(user.full_name[0].toUpperCase())}</span>`}<div><h1>Welcome, ${esc(user.full_name)}</h1><small>${esc(user.email)}</small></div></section><section class="grid features">${[features[1],features[2],features[0],features[3]].map(([i,n,d,url,a],index)=>`${index===2?'<a href="add-player.html" class="roster-shortcut">'+icon("person-plus")+'<span>Add Player to Registered Tournament</span>'+icon("arrow-up-right")+'</a>':""}<a class="tile" href="${url}.html"><span class="symbol">${icon(i)}</span><h2>${n}</h2><p>${d}</p><span class="go">${a} ${icon('arrow-up-right')}</span></a>`).join('')}</section>`
 }
 function facts(t){
  return `<div class="facts">${Object.entries({'Venue':t.location,'Host':t.host_name,'Starts':date(t.start_date),'Ends':date(t.end_date),'Registration opens':date(t.registration_start),'Deadline':date(t.registration_deadline),'Sport':t.sport,'Format':t.tournament_format,'Players incl. captain':range(t),'Teams':t.registered+' / '+t.maximum_teams,'Available slots':t.maximum_teams-t.registered,'Entry fee':+t.registration_fee?'₹'+t.registration_fee:'Free','Match timings':t.match_timings||'Not specified'}).map(([k,v])=>`<div><small>${k}</small>${esc(v)}</div>`).join('')}</div>`
@@ -90,10 +90,11 @@ async function entries(){
 }
 async function list(mode){
  const personal=mode===2&&new URLSearchParams(location.search).get('view')==='mine'
- const mine=mode===2?await entries():{}
+ const [mine,rosters]=mode===2?await Promise.all([entries(),api('/my-rosters')]):[{},[]]
+ const teamsFor=t=>rosters.filter(b=>b.event_id===t.id)
  const tabs=mode===2?`<div class="actions">${link('registered-tournaments.html','All tournaments',!personal)}${link('registered-tournaments.html?view=mine','My registered tournaments',personal)}</div>${personal?'<p class="mt-3">Open a tournament to download your ID. If a captain registered you, enter the player ID they shared with you. Use the same email as your roster entry.</p><form class="actions mx-0" id="linkPlayer"><label>Player ID<input name="code" required maxlength="15" placeholder="AO-XXXXXXXXXXXX" autocomplete="off"></label><button class="btn gold align-self-end">Link my card</button></form>':''}`:''
 
- const rows=(await api(['/tournaments','/registered-tournaments','/my-tournaments'][mode-1])).filter(t=>!personal||mine[t.id])
+ const rows=(await api(['/tournaments','/registered-tournaments','/my-tournaments'][mode-1])).filter(t=>!personal||mine[t.id]||teamsFor(t).length)
  const filter=(k,n,opts)=>`<select aria-label="${n}" id="${k}"><option value="">${n}</option>${opts.map(o=>'<option>'+esc(o)+'</option>').join('')}</select>`
  const choices=k=>[...new Set(rows.map(t=>t[k]))].sort()
  main.innerHTML=`<div class="intro"><h1>${features[mode][1]}</h1>${mode===3?link('host-tournament.html','+ Host a tournament',true):''}</div><p>${features[mode][2]}</p>${tabs}<section class="filters"><input type="search" placeholder="Search tournaments" aria-label="Search tournaments">${filter('sport','All sports',choices('sport'))}${filter('location','All locations',choices('location'))}${filter('tournament_format','All formats',choices('tournament_format'))}${filter('state','All statuses',choicesStatus())}${filter('sort','Earliest first',['Latest first'])}</section><div class="grid"></div>`
@@ -101,7 +102,7 @@ async function list(mode){
  function render(){
  const matches=rows.filter(t=>t.tournament_name.toLowerCase().includes($('.filters input').value.trim().toLowerCase())&&['sport','location','tournament_format','state'].every(k=>!$('#'+k).value||$('#'+k).value===(k==='state'?status(t):t[k])))
  if($('#sort').value)matches.reverse()
- $('.grid').innerHTML=matches.map(t=>`<article class="tile">${poster(t)}<h2>${esc(t.tournament_name)}</h2><p class="summary">${esc(t.description)}</p>${facts(t)}<div class="actions mt-auto">${link(details(t),'View details',!mine[t.id])}${mine[t.id]?link(details(t)+'#cards','My player ID',true):''}${t.host_user_id===user.id?link(details(t)+'#manage','Manage'):''}</div></article>`).join('')||'<p class="panel">'+(rows.length?'No matching tournaments.':personal?'No tournaments linked yet.':mode===3?'Your tournaments will appear here.':mode===2?'No published tournaments have received registrations yet.':'No tournaments have been published yet.')+'</p>'
+ $('.grid').innerHTML=matches.map(t=>`<article class="tile">${poster(t)}<h2>${esc(t.tournament_name)}</h2><p class="summary">${esc(t.description)}</p>${facts(t)}${teamsFor(t).map(rosterLink).join("")}<div class="actions mt-auto">${link(details(t),'View details',!mine[t.id])}${mine[t.id]?link(details(t)+'#cards','My player ID',true):''}${t.host_user_id===user.id?link(details(t)+'#manage','Manage'):''}</div></article>`).join('')||'<p class="panel">'+(rows.length?'No matching tournaments.':personal?'No tournaments linked yet.':mode===3?'Your tournaments will appear here.':mode===2?'No published tournaments have received registrations yet.':'No tournaments have been published yet.')+'</p>'
  }
  $('.filters').oninput=render;render()
  if(personal)submit(async({code})=>{
@@ -306,6 +307,42 @@ async function register(){
   go(details(t)+'#cards','Registration confirmed for '+d.team_name+'!')
  })
 }
+function rosterLink(b){
+ const full=b.count>=b.max
+ const action=!b.open?'Registration closed':full?'Roster full':link('add-player.html?team='+b.team_id,icon('person-plus')+' Add player',true)
+ return `<div class="roster-line"><div><strong>${esc(b.team_name)}</strong><small class="d-block">${b.count} / ${b.max} players · ${esc(b.status)}</small></div>${action}</div>`
+}
+async function addPlayer(){
+ const teams=await api('/my-rosters')
+ const key=new URLSearchParams(location.search).get('team')
+ const team=teams.find(t=>t.team_id===key)
+ const mine='registered-tournaments.html?view=mine'
+ const heading='<div class="tag">My registered tournaments</div><h1>Add a player</h1>'
+ if(!team){
+  main.innerHTML=heading+'<p>Select a team you registered. Each addition gets a new tournament player ID.</p>'+
+   (teams.length?'<section class="grid">'+teams.map(b=>`<article class="panel"><h2>${esc(b.tournament_name)}</h2><p>Registration deadline · ${date(b.deadline)}</p>${rosterLink(b)}${link('tournament-details.html?id='+b.event_id,'View tournament')}</article>`).join('')+'</section>':'<section class="panel"><p>You haven’t registered a team in a published tournament yet.</p>'+link('join-tournament.html','Join a tournament',true)+'</section>')
+  return
+ }
+ const detailsURL='tournament-details.html?id='+team.event_id+'#cards'
+ const canAdd=team.open&&team.count<team.max
+ main.innerHTML=`<section class="roster-form">${heading}<article class="panel"><h2>${esc(team.team_name)}</h2><p>${esc(team.tournament_name)}</p><div class="status">${team.count} / ${team.max} players · ${team.max-team.count} places left</div><p>Captain included · Registration deadline ${date(team.deadline)}</p></article>
+ ${canAdd?`<form class="panel mt-3"><h2>New player</h2><div class="fields">${field('full_name','Full name','text','','minlength="2" maxlength="100"')+field('email','Player email','email','','maxlength="254"')+field('phone','Phone','tel','','pattern="[+]?[0-9]{7,15}"')+field('dob','Date of birth','date','','max="'+new Date().toISOString().slice(0,10)+'"')}<output class="muted wide" aria-live="polite">Age calculated from date of birth</output></div><div class="actions"><button class="btn gold">Add player</button>${link(mine,'Cancel')}</div></form>`:'<p class="mt-3">'+(team.open?'This team has reached its player limit.':'Registration is closed.')+'</p>'}
+ <div class="actions">${link('add-player.html','Choose another team')}${link(detailsURL,'View ID cards')}</div></section>`
+ if(!canAdd)return
+ const dob=$('[name=dob]')
+ dob.oninput=()=>{
+  const age=ageOf(dob.value)
+  const valid=age>=1&&age<=120
+  dob.setCustomValidity(valid?'':'Enter a valid date of birth.')
+  $('output').textContent=valid?'Age · '+age+' years':'Check date of birth'
+ }
+ submit(async data=>{
+  const saved=await api('/tournaments/'+team.event_id+'/teams/'+team.team_id+'/players','POST',data)
+  const left=team.max-team.count-1
+  $('form').outerHTML=`<article class="panel mt-3"><h2>${esc(data.full_name)} added</h2><p>Share this player ID privately so the player can link their card.</p><b class="fs-4">${esc(saved.player_id)}</b><p class="mt-2">${left?left+' places remaining.':'This roster is now full.'}</p><div class="actions">${left?link('add-player.html?team='+team.team_id,'Add another player',true):''}${link(mine,'My registered tournaments')}</div></article>`
+  $('.roster-form .status').textContent=(team.count+1)+' / '+team.max+' players · '+left+' places left'
+ })
+}
 async function start(){
  const session=(await db.auth.getSession()).data.session
  const authPage=['login','signup'].includes(page)
@@ -326,6 +363,7 @@ async function start(){
  if(i===0)await host()
  else if(i>0)await list(i)
  else if(page==='register-team')await register()
+ else if(page==='add-player')await addPlayer()
  else await detail()
  main.insertAdjacentHTML('afterbegin','<a class="back" href="dashboard.html">← Dashboard</a>')
  }

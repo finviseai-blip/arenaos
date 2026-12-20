@@ -11,3 +11,9 @@
 .deletion .btn-danger{background:#b72b43;border-color:#f3667d;color:white}
 [hidden]{display:none!important}#count{color:var(--gold)}#cards{scroll-margin-top:24px}
 
+.roster-shortcut{grid-column:1/-1;display:flex;align-items:center;gap:16px;font-weight:700;padding:18px 26px;border-radius:15px;background:linear-gradient(110deg,#332a1e,#161b2a);border:1px solid #eeb65466;color:var(--gold);transition:.2s}
+.roster-shortcut:hover{border-color:var(--gold);transform:translateY(-2px)}
+.roster-shortcut i{font-size:23px}.roster-shortcut i:last-child{margin-left:auto;font-size:18px}
+.roster-line{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:12px;border-block:1px solid #ffffff21;padding:16px 0;margin:8px 0 18px;color:#f5cb77}
+.roster-line>div{min-width:0;overflow-wrap:anywhere}.roster-line .btn{padding:8px 12px}
+.roster-form{max-width:820px;margin:auto}

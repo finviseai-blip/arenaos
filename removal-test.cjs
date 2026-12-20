@@ -27,7 +27,7 @@ async function run(){
  }
  console.log('Sign in, session, protected routes, four cards passed')
  const [h,c,member]=pages
- await h.locator('.tile').first().click()
+ await h.locator('a[href="host-tournament.html"]').click()
  const name='Arena QA '+Date.now(),time=d=>new Date(Date.now()+86400000*d).toISOString().slice(0,16)
  await fill(h,{tournament_name:name,sport:'Football',location:'Mumbai',maps_link:'https://www.google.com/maps',description:'Test tournament',start_date:time(4).slice(0,10),end_date:time(5).slice(0,10),registration_start:time(-2),registration_deadline:time(2),min_players:'2',players_per_team:'3',maximum_teams:'2'})
  await h.locator('[name=poster]').setInputFiles({name:'poster.png',mimeType:'image/png',buffer:await h.screenshot()})
@@ -91,4 +91,3 @@ async function run(){
 async function fill(p,values){for(const [k,v] of Object.entries(values))await p.locator('[name='+k+']').fill(v)}
 async function size(p){assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))}
 run().catch(e=>{console.error(e);process.exitCode=1})
-

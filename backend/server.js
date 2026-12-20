@@ -91,6 +91,15 @@ api.delete(route,owner,async(q,s)=>{
  const {error}=await q.bucket.remove([poster])
  s.json({ok:true,posterRemoved:!error})
 })
+api.get('/my-rosters',async(q,s)=>s.json(read(await q.db.rpc('my_rosters'))))
+api.post(route+'/teams/:team/players',async(q,s)=>{
+ const roster_id=v.id.parse(q.params.team)
+ const player=v.player.parse(q.body)
+ const {data,error}=await q.db.rpc('add_player',{event_id:q.t.id,roster_id,player})
+ if(error?.message==='Only the team registrant can add players')fail(403,error.message)
+ if(error?.code==='23505')fail(409,'That player email is already registered in this tournament.')
+ s.status(201).json({player_id:read({data,error})})
+})
 api.get(route+'/cards',async(q,s)=>s.json(read(await q.db.rpc('player_cards',{event_id:q.t.id}))))
 api.post(route+'/register',async(q,s)=>{
  const entry=v.team.parse(q.body)

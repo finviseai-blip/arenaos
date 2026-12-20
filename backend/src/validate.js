@@ -7,6 +7,7 @@ exports.team=z.strictObject({team_name:name,
  const age=Number(today.slice(0,4))-Number(d.slice(0,4))-Number(today.slice(5)<d.slice(5))
  return age>=1&&age<=120
 },'Check the date of birth.')})).min(1).max(100)})
+exports.player=exports.team.shape.players.element
 exports.event=z.strictObject({
  tournament_name:str(120).min(2),description:str(3000),location:str(200),sport:str(60),
  maps_link:str(1000).url().regex(/^https:\/\/((www\.|maps\.)?google\.com\/maps|maps\.google\.com\/|maps\.app\.goo\.gl\/|goo\.gl\/maps\/)/),
