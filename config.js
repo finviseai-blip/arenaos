@@ -1,0 +1,4 @@
+module.exports={
+ url:process.env.SUPABASE_URL||'https://lwiltnxebivuhyfhkhzs.supabase.co',
+ key:process.env.SUPABASE_ANON_KEY||'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx3aWx0bnhlYml2dWh5ZmhraHpzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3MTMyODksImV4cCI6MjExMzI4OTI4OX0.mtlabbQ24_eohz7Ce-k-pKWP8fqXzoJFOsppwSdeY2w'
+}

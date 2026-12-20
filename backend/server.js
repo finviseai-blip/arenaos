@@ -1,0 +1,111 @@
+const express=require('express'), helmet=require('helmet'),cors=require('cors'),{rateLimit}=require('express-rate-limit')
+const {createClient}=require('@supabase/supabase-js'), sharp=require('sharp'),path=require('path')
+const v=require('./src/validate'),config=require('../config'),app=express(),api=express.Router()
+const origin=process.env.APP_ORIGIN||process.env.RENDER_EXTERNAL_URL||'http://localhost:3000'
+if(process.env.RENDER)app.set('trust proxy',1)
+app.use(helmet({contentSecurityPolicy:{directives:{'connect-src':["'self'",config.url],'img-src':["'self'",'data:','blob:',config.url,'https://*.googleusercontent.com'],'upgrade-insecure-requests':origin.startsWith('https')?[]:null}}}))
+app.get('/health',(q,s)=>s.json({ok:true}))
+app.get('/config.js',(q,s)=>s.type('js').send('window.arena='+JSON.stringify(config)))
+const assets=path.resolve(__dirname,'../node_modules')
+for(const [url,folder] of Object.entries({bootstrap:'bootstrap/dist',icons:'bootstrap-icons/font',sdk:'@supabase/supabase-js/dist/umd'}))
+ app.use('/'+url,express.static(path.join(assets,folder)))
+app.use(express.static(path.resolve(__dirname,'../frontend')))
+app.use('/api',api)
+function fail(status,message){throw Object.assign(new Error(message),{http:status})}
+function read({data,error}){
+ if(error){
+  if(error.code==='23505')fail(409,'Team name or player email already registered.')
+  if(error.code==='P0001')fail(409,error.message)
+  if(error.code==='42501')fail(403,'Access denied.')
+  if(error.code==='23514')fail(422,'Check the dates, roster and capacity.')
+  console.error('Supabase',error.code||error.status);fail(502,'Database or storage request failed.')
+ }
+ return data
+}
+api.use(cors({origin}),rateLimit({limit:150,windowMs:60000,standardHeaders:true,legacyHeaders:false,message:{error:'Please wait a minute.'}}))
+api.use(async(q,s,next)=>{
+ s.set('Cache-Control','no-store')
+ if(q.headers.origin && q.headers.origin!==origin)fail(403,'Invalid origin.')
+ const token=q.headers.authorization?.match(/^Bearer (\S+)$/)?.[1]
+ if(!token)fail(401,'Please sign in.')
+ q.db=createClient(config.url,config.key,{auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:'Bearer '+token}}})
+ const {data:{user},error}=await q.db.auth.getUser(token)
+ if(error||!user)fail(401,'Sign in again.')
+ q.uid=user.id;q.bucket=q.db.storage.from('posters');next()
+})
+api.use(express.json({limit:'128kb'}))
+api.get('/profile',async(q,s)=>s.json(read(await q.db.from('profiles').select('*').eq('id',q.uid).single())))
+api.post('/poster',rateLimit({windowMs:60000,limit:10}),express.raw({type:['image/jpeg','image/png','image/webp'],limit:'5mb'}),async(q,s)=>{
+ let bytes
+ try{
+  if(!Buffer.isBuffer(q.body))throw Error()
+  const img=sharp(q.body,{limitInputPixels:24000000})
+  if(!['jpeg','png','webp'].includes((await img.metadata()).format))throw Error()
+  bytes=await img.rotate().resize({width:1800,height:1800,fit:'inside',withoutEnlargement:true}).webp({quality:85}).toBuffer()
+ }catch{fail(422,'Use a valid JPEG, PNG or WebP up to 24 megapixels.')}
+ const key=q.uid+'/'+crypto.randomUUID()+'.webp'
+ read(await q.bucket.upload(key,bytes,{contentType:'image/webp'}));s.status(201).json({key})
+})
+async function posters(q,rows){
+ if(rows.length){
+ const urls=read(await q.bucket.createSignedUrls(rows.map(t=>t.poster_url),3600))
+ rows.forEach((t,i)=>t.image=urls[i]?.signedUrl)
+ }
+ return rows
+}
+api.get(['/tournaments','/registered-tournaments','/my-tournaments'],async(q,s)=>{
+ const rows=[]
+ for(let i=0;;i+=100){
+ let query=q.db.from('tournaments').select('*').order('start_date').order('id').range(i,i+99)
+ query=q.path==='/my-tournaments'?query.eq('host_user_id',q.uid):query.eq('status','published')
+ if(q.path==='/registered-tournaments')query=query.gt('registered',0)
+ const batch=read(await query);rows.push(...await posters(q,batch));if(batch.length<100)break
+ }
+ s.json(rows)
+})
+const route='/tournaments/:id'
+api.param('id',async(q,s,next,id)=>{
+ q.t=read(await q.db.from('tournaments').select('*').eq('id',v.id.parse(id)).maybeSingle())
+ if(!q.t)fail(404,'Tournament unavailable.')
+ next()
+})
+function owner(q,s,next){if(q.uid!==q.t.host_user_id)fail(403,'Host access required.');next()}
+api.get(route,async(q,s)=>s.json((await posters(q,[q.t]))[0]))
+async function save(q,s){
+ const data=q.method==='PATCH'?v.state.parse(q.body):v.event.parse(q.body)
+ if(data.poster_url){
+ if(!data.poster_url.startsWith(q.uid+'/')||!read(await q.bucket.exists(data.poster_url)))fail(422,'Upload a poster first.')
+ }
+ const table=q.db.from('tournaments')
+ const row=read(await (q.t?table.update(data).eq('id',q.t.id).eq('updated_at',q.t.updated_at):table.insert(data)).select().maybeSingle())
+ if(!row)fail(409,'Tournament changed. Refresh and try again.')
+ if(q.t&&row.poster_url!==q.t.poster_url)await q.bucket.remove([q.t.poster_url])
+ s.status(q.t?200:201).json(row)
+}
+api.post('/tournaments',save)
+api.put(route,owner,save)
+api.patch(route,owner,save)
+api.delete(route,owner,async(q,s)=>{
+ const row=read(await q.db.from('tournaments').delete().eq('id',q.t.id).eq('status','draft').eq('registered',0).select().maybeSingle())
+ if(!row)fail(409,'Only empty drafts can be deleted.')
+ await q.bucket.remove([row.poster_url]);s.json({ok:true})
+})
+api.post(route+'/register',async(q,s)=>{
+ const entry=v.team.parse(q.body)
+ if(entry.players.length!==q.t.players_per_team)fail(422,'Enter exactly '+q.t.players_per_team+' players.')
+ s.status(201).json({id:read(await q.db.rpc('register_team',{event_id:q.t.id,entry}))})
+})
+api.get(route+'/registrations',owner,async(q,s)=>{
+ let rows=[]
+ for(let i=0;;i+=100){
+ const batch=read(await q.db.from('teams').select('*,team_players(*)').eq('tournament_id',q.t.id).order('created_at').range(i,i+99))
+ rows.push(...batch);if(batch.length<100)break
+ }
+ s.json(rows)
+})
+api.use((q,s)=>s.status(404).json({error:'Unknown endpoint.'}))
+app.use((e,q,s,next)=>{
+ const issue=e.issues?.[0]
+ s.status(e.http||e.status|| (issue?422:500)).json({error:e.http?e.message:issue?[issue.path.join(' '),issue.message].join(' '):e.status===413?'Maximum upload is 5 MB.':'Request failed. Please try again.'})
+})
+app.listen(process.env.PORT||3000,()=>console.log('Arena OS running at '+origin))
