@@ -3,14 +3,18 @@ const {rateLimit}=require('express-rate-limit')
 const sharp=require('sharp')
 const text=n=>z.string().trim().min(1).max(n)
 const phone=z.string().trim().regex(/^[+0-9 ()-]{7,24}$/)
+const asset=z.string().regex(/^[a-f0-9-]+\/[a-f0-9-]+\.webp$/)
 const fixed=z.strictObject({
  federation:text(100),address:text(180),phone,email:z.email().max(160),
- logo:z.string().regex(/^[a-f0-9-]+\/[a-f0-9-]+\.webp$/),reference:text(60),
+ logo:asset,signature:asset,stamp:asset,reference:text(60),
  issued:z.iso.date(),deadline:z.iso.date(),tournament:text(120),team:text(100)
 }).refine(x=>x.deadline>=x.issued,'Deadline cannot precede issue date.')
-const member=z.strictObject({recipient:z.uuid(),player:text(100),contact_email:z.union([z.email().max(254),z.literal('')]),mobile:z.union([phone,z.literal('')]),fee:z.number().min(0).max(9999999999.99).multipleOf(0.01)})
+const member=z.strictObject({recipient:z.uuid(),player:text(100),fee:z.number().min(0).max(9999999999.99).multipleOf(0.01)})
 const send=z.strictObject({group_id:z.uuid(),expected:z.int().min(0),fixed,members:z.array(member).min(1).max(150)})
-const answer=z.strictObject({expected:z.int().positive(),decision:z.enum(['Accepted','Rejected'])})
+const answer=z.discriminatedUnion('decision',[
+ z.strictObject({expected:z.int().positive(),decision:z.literal('Accepted'),mail:z.email().max(254),mobile:z.string().regex(/^[+]?[0-9]{7,15}$/)}),
+ z.strictObject({expected:z.int().positive(),decision:z.literal('Rejected')})
+])
 
 module.exports=function selections(api,read,fail){
  const rate=limit=>rateLimit({limit,windowMs:60000,keyGenerator:q=>q.uid,message:{error:'Please try again in a minute.'}})
@@ -18,16 +22,16 @@ module.exports=function selections(api,read,fail){
   const term=text(254).min(2).parse(q.body.term)
   s.json(read(await q.db.rpc('selection_search',{term})))
  })
- api.put('/selection/contact',async(q,s)=>{
-  const contact=z.strictObject({selection_email:z.email().max(254).optional(),phone:z.union([phone,z.literal('')]),share_selection_contact:z.boolean()}).parse(q.body)
-  read(await q.db.from('profiles').update(contact).eq('id',q.uid).select('id').single())
-  s.json({ok:true})
+ api.delete('/selection/letters/:letter',rate(30),async(q,s)=>{
+  const letter_id=z.uuid().parse(q.params.letter)
+  const input=z.strictObject({expected:z.int().positive(),whole:z.boolean()}).parse(q.body)
+  const row=read(await q.db.from('selection_letters').select('batch:selection_batches(logo,signature,stamp)').eq('id',letter_id).eq('host_id',q.uid).maybeSingle())
+  if(!row)fail(404,'Letter unavailable.')
+  const deleted=read(await q.db.rpc('withdraw_selection',{letter_id,...input}))
+  if(deleted)await q.db.storage.from('selection-logos').remove(Object.values(row.batch).filter(Boolean))
+  s.json({deleted})
  })
- api.put('/selection/letters/:letter/contact',rate(30),async(q,s)=>{
-  const data=z.strictObject({mail:member.shape.contact_email,mobile_number:member.shape.mobile,expected:z.number().int().positive()}).parse(q.body)
-  s.json({version:read(await q.db.rpc('correct_letter_contact',{letter_id:z.uuid().parse(q.params.letter),...data}))})
- })
- api.post('/selection/logo',rate(10),require('express').raw({type:['image/jpeg','image/png','image/webp'],limit:'5mb'}),async(q,s)=>{
+ api.post('/selection/logo',rate(40),require('express').raw({type:['image/jpeg','image/png','image/webp'],limit:'5mb'}),async(q,s)=>{
   let bytes
   try{
    if(!Buffer.isBuffer(q.body))throw Error()
@@ -66,6 +70,6 @@ module.exports=function selections(api,read,fail){
  })
  api.post('/selection/answer/:letter',async(q,s)=>{
   const data=answer.parse(q.body)
-  s.json({status:read(await q.db.rpc('answer_selection',{letter_id:z.uuid().parse(q.params.letter),...data}))})
+  s.json({status:read(await q.db.rpc('answer_selection',{mail:null,mobile:null,letter_id:z.uuid().parse(q.params.letter),...data}))})
  })
 }

@@ -29,7 +29,7 @@ form.member-form{max-width:100%}.table-scroll{overflow:auto;border-radius:14px;b
 #found button:disabled{opacity:.5}#found button:hover{border-color:var(--gold)}
 .share{display:flex;align-items:center;gap:10px;margin:16px 0}.share input{width:18px;margin:0;min-height:18px}
 @media(max-width:750px){.letter-links,.letter-review{grid-template-columns:1fr;gap:13px}.letter-links a{padding:16px;gap:11px}.letter-links strong{font-size:18px}.letter-links small{font-size:12px}.letter-links a>i:first-child{width:38px;height:38px;font-size:18px}.letter-steps span{font-size:12px}.letter-bar{padding:10px;gap:6px}.letter-bar .btn{padding:8px 11px}.letter-info{padding:10px}.letter-review .paper{max-width:300px;margin:auto}
-.selection-table,.selection-table tbody,.selection-table tr,.selection-table td{display:block;width:100%}.selection-table thead{display:none}.selection-table tr{padding:14px;border-bottom:2px solid #414a60}.selection-table td{padding:8px 0;border:none}.selection-table td:before{display:block;font-size:12px;color:var(--gold);margin-bottom:3px}.selection-table td:first-child:before{content:"Player / Account ID"}.selection-table td:nth-child(2):before{content:"Email"}.selection-table td:nth-child(3):before{content:"Mobile"}.selection-table td:nth-child(4):before{content:"Fee (INR)"}.selection-table td small{max-width:none}.selection-table input{min-width:0!important}}
+.selection-table,.selection-table tbody,.selection-table tr,.selection-table td{display:block;width:100%}.selection-table thead{display:none}.selection-table tr{padding:14px;border-bottom:2px solid #414a60}.selection-table td{padding:8px 0;border:none}.selection-table td:before{display:block;font-size:12px;color:var(--gold);margin-bottom:3px}.selection-table td:first-child:before{content:"Player"}.selection-table td:nth-child(2):before{content:"Fee (INR)"}.selection-table td:nth-child(3):before{content:"Actions"}.selection-table td:nth-child(4):before{content:"Fee (INR)"}.selection-table td small{max-width:none}.selection-table input{min-width:0!important}}
 @media(max-width:490px){header .wrap{gap:6px}header nav{gap:8px;font-size:12px}.letter-nav{font-size:16px;gap:3px}.letter-count{font-size:11px;line-height:19px;min-width:19px}.brand img{width:29px}.brand{font-size:16px}.brand small{letter-spacing:1px}nav .btn{font-size:12px;padding:7px}}
 @media(max-width:365px){header .wrap{flex-wrap:wrap;padding:10px 0}header nav{margin-left:auto}}
 
@@ -86,3 +86,11 @@ form.member-form{max-width:100%}.table-scroll{overflow:auto;border-radius:14px;b
  .profile:has(+.letter-links) h1{font-size:21px}
  .profile:has(+.letter-links)>div{min-width:0;overflow-wrap:anywhere}
 }
+
+.letter-register tbody tr{cursor:pointer}
+.letter-register tbody tr:focus-within,.letter-register tbody tr:hover{background:#f6c66312}
+.letter-register .btn.mini{min-height:40px;min-width:56px}
+.art-preview{display:block;margin-top:10px;background:white;border-radius:8px;max-width:100%}
+.accept-form{background:#171f32;border:1px solid #f6c66377;border-radius:14px;padding:18px;margin:14px auto}
+.accept-form[hidden],.art-preview[hidden],#acceptLetter[hidden]{display:none!important}
+#deleteList,#removeRecipient{color:#ffb1ab;border-color:#ffb1ab66}
