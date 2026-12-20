@@ -52,16 +52,23 @@ function auth(signup){
  finally{button.disabled=false}
  }
  submit(async({email,password,full_name})=>{
- const {error,data}=signup?await db.auth.signUp({email,password,options:{data:{full_name},emailRedirectTo:redirectTo}}):await db.auth.signInWithPassword({email,password})
- if(error){
-  if(signup&&['email_address_not_authorized','over_email_send_rate_limit','unexpected_failure'].includes(error.code)){
-   notice('The confirmation email could not be sent. Try Google sign-in or contact the host.')
-   return
+ email=email.trim().toLowerCase()
+ if(signup){
+  const response=await fetch(arena.url+'/functions/v1/arena-signup',{
+   method:'POST',headers:{apikey:arena.key,Authorization:'Bearer '+arena.key,'Content-Type':'application/json'},
+   body:JSON.stringify({email,password,full_name:full_name.trim()})
+  })
+  if(!response.ok){
+   const reason=await response.json().catch(()=>({}))
+   throw Error(reason.message||'Registration unavailable. Please try again.')
   }
-  throw error
  }
- if(data.session)go('dashboard.html')
- else main.innerHTML='<div class="panel auth"><h2>Check your email</h2><p>Open the confirmation link in this browser, then sign in.</p>'+link('login.html','Sign in',true)+'</div>'
+ const {error,data}=await db.auth.signInWithPassword({email,password})
+ if(error||!data.session){
+  if(signup)return go('login.html','Account created. Please sign in with your password.')
+  throw error||Error('Sign in failed. Please retry.')
+ }
+ go('dashboard.html')
  })
 }
 const features=[
@@ -84,7 +91,7 @@ async function entries(){
 async function list(mode){
  const personal=mode===2&&new URLSearchParams(location.search).get('view')==='mine'
  const mine=mode===2?await entries():{}
- const tabs=mode===2?`<div class="actions">${link('registered-tournaments.html','All tournaments',!personal)}${link('registered-tournaments.html?view=mine','My registered tournaments',personal)}</div>${personal?'<p class="mt-3">Open a tournament to download your ID. Only published tournaments matching your verified player email appear here.</p>':''}`:''
+ const tabs=mode===2?`<div class="actions">${link('registered-tournaments.html','All tournaments',!personal)}${link('registered-tournaments.html?view=mine','My registered tournaments',personal)}</div>${personal?'<p class="mt-3">Open a tournament to download your ID. If a captain registered you, enter the player ID they shared with you. Use the same email as your roster entry.</p><form class="actions mx-0" id="linkPlayer"><label>Player ID<input name="code" required maxlength="15" placeholder="AO-XXXXXXXXXXXX" autocomplete="off"></label><button class="btn gold align-self-end">Link my card</button></form>':''}`:''
 
  const rows=(await api(['/tournaments','/registered-tournaments','/my-tournaments'][mode-1])).filter(t=>!personal||mine[t.id])
  const filter=(k,n,opts)=>`<select aria-label="${n}" id="${k}"><option value="">${n}</option>${opts.map(o=>'<option>'+esc(o)+'</option>').join('')}</select>`
@@ -92,11 +99,16 @@ async function list(mode){
  main.innerHTML=`<div class="intro"><h1>${features[mode][1]}</h1>${mode===3?link('host-tournament.html','+ Host a tournament',true):''}</div><p>${features[mode][2]}</p>${tabs}<section class="filters"><input type="search" placeholder="Search tournaments" aria-label="Search tournaments">${filter('sport','All sports',choices('sport'))}${filter('location','All locations',choices('location'))}${filter('tournament_format','All formats',choices('tournament_format'))}${filter('state','All statuses',choicesStatus())}${filter('sort','Earliest first',['Latest first'])}</section><div class="grid"></div>`
  function choicesStatus(){return [...new Set(rows.map(status))]}
  function render(){
- const matches=rows.filter(t=>t.tournament_name.toLowerCase().includes($('input').value.trim().toLowerCase())&&['sport','location','tournament_format','state'].every(k=>!$('#'+k).value||$('#'+k).value===(k==='state'?status(t):t[k])))
+ const matches=rows.filter(t=>t.tournament_name.toLowerCase().includes($('.filters input').value.trim().toLowerCase())&&['sport','location','tournament_format','state'].every(k=>!$('#'+k).value||$('#'+k).value===(k==='state'?status(t):t[k])))
  if($('#sort').value)matches.reverse()
- $('.grid').innerHTML=matches.map(t=>`<article class="tile">${poster(t)}<h2>${esc(t.tournament_name)}</h2><p class="summary">${esc(t.description)}</p>${facts(t)}<div class="actions mt-auto">${link(details(t),'View details',!mine[t.id])}${mine[t.id]?link(details(t)+'#cards','My player ID',true):''}${t.host_user_id===user.id?link(details(t)+'#manage','Manage'):''}</div></article>`).join('')||'<p class="panel">'+(rows.length?'No matching tournaments.':personal?'No registered tournaments match your verified email yet.':mode===3?'Your tournaments will appear here.':mode===2?'No published tournaments have received registrations yet.':'No tournaments have been published yet.')+'</p>'
+ $('.grid').innerHTML=matches.map(t=>`<article class="tile">${poster(t)}<h2>${esc(t.tournament_name)}</h2><p class="summary">${esc(t.description)}</p>${facts(t)}<div class="actions mt-auto">${link(details(t),'View details',!mine[t.id])}${mine[t.id]?link(details(t)+'#cards','My player ID',true):''}${t.host_user_id===user.id?link(details(t)+'#manage','Manage'):''}</div></article>`).join('')||'<p class="panel">'+(rows.length?'No matching tournaments.':personal?'No tournaments linked yet.':mode===3?'Your tournaments will appear here.':mode===2?'No published tournaments have received registrations yet.':'No tournaments have been published yet.')+'</p>'
  }
  $('.filters').oninput=render;render()
+ if(personal)submit(async({code})=>{
+  const {data,error}=await db.rpc('link_player',{code:code.trim().toUpperCase()})
+  if(error||!data)throw Error('Check your player ID and roster email with the captain.')
+  go('tournament-details.html?id='+data+'#cards','Player card linked.')
+ })
 }
 const local=v=>v?new Date(Date.parse(v)-new Date(v).getTimezoneOffset()*60000).toISOString().slice(0,16):''
 async function host(){
@@ -204,7 +216,7 @@ function showCards(t,cards,own){
  cards.sort((a,b)=>Number(b.player_id===own)-Number(a.player_id===own))
  if(!cards.length)return
  const box=document.createElement('section');box.id='cards';box.className='mt-4'
- box.innerHTML='<div class="tag">Arena OS · Registration confirmed</div><h2 class="mt-2">Player ID cards</h2><p>Download a PNG for each player. Share cards only with the people they belong to.</p><div class="grid"></div>'
+ box.innerHTML='<div class="tag">Arena OS · Registration confirmed</div><h2 class="mt-2">Player ID cards</h2><p>Download a PNG for each player. Share each ID only with its player. They can link it under My registered tournaments.</p><div class="grid"></div>'
  const grid=box.querySelector('.grid')
  for(const p of cards){
   const item=document.createElement('article');item.className='pass'
@@ -230,7 +242,7 @@ function showCards(t,cards,own){
 async function register(){
  const t=await api(path)
  if(status(t)!=='Open')throw Error('Registration unavailable.')
- main.innerHTML=`<form><span class="tag">Join tournament</span><h1>${esc(t.tournament_name)}</h1><p>Enter ${range(t)} players including the captain. Use a different email for each player. Players can access their ID with that verified email.</p><section class="panel">${field('team_name','Team name','text','','minlength="2" maxlength="100"')}</section><div class="intro"><h2>Team roster</h2><strong id="count" aria-live="polite"></strong></div><div id="roster"></div><div class="actions"><button type="button" class="btn" id="add">${icon('plus-lg')} Add player</button><button class="btn gold">Register team</button></div></form>`
+ main.innerHTML=`<form><span class="tag">Join tournament</span><h1>${esc(t.tournament_name)}</h1><p>Enter ${range(t)} players including the captain. Use a different email for each player. Share each player’s ID privately so they can link it under My registered tournaments.</p><section class="panel">${field('team_name','Team name','text','','minlength="2" maxlength="100"')}</section><div class="intro"><h2>Team roster</h2><strong id="count" aria-live="polite"></strong></div><div id="roster"></div><div class="actions"><button type="button" class="btn" id="add">${icon('plus-lg')} Add player</button><button class="btn gold">Register team</button></div></form>`
  const roster=$('#roster'),add=$('#add')
  let next=0
  function update(){
@@ -272,6 +284,7 @@ async function register(){
 async function start(){
  const session=(await db.auth.getSession()).data.session
  const authPage=['login','signup'].includes(page)
+ if(sessionStorage.message&&authPage){notice(sessionStorage.message);sessionStorage.removeItem('message')}
  if(!session&&!authPage&&page!=='index')return location.replace('login.html')
  if(session&&authPage)return location.replace('dashboard.html')
  nav.innerHTML=session?'<a href="dashboard.html">Dashboard</a><button class="btn mini" id="logout">Sign out</button>':'<a href="login.html">Sign in</a>'+link('signup.html','Get started',true)
