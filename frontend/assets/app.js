@@ -149,7 +149,32 @@ async function detail(){
  showCards(t,cards,personal[t.id])
  if(!mine)return
  const teams=await api(path+'/registrations')
- main.insertAdjacentHTML('beforeend',`<section class="panel mt-4" id="manage"><div class="tag">Host controls</div><h2 class="mt-2">Manage tournament</h2><div class="actions">${link('host-tournament.html?id='+id,'Edit tournament')}<button class="btn" id="publish">${t.status==='draft'?'Publish':'Unpublish'}</button><button class="btn" id="closeReg" ${t.closed&&(Date.parse(t.registration_deadline)<=Date.now()||t.registered>=t.maximum_teams)?'disabled':''}>${t.closed?'Reopen':'Close'} registration</button><button id="remove" class="btn danger">Delete tournament</button></div><h2 class="mt-5">Registered teams (${teams.length})</h2>${teams.map(x=>`<details><summary>${esc(x.team_name)} · ${esc(x.registration_status)}</summary><p class="mt-3">Captain · ${esc(x.captain_name)} · ${esc(x.captain_email)} · ${esc(x.captain_phone)}</p><ol>${x.team_players.map(p=>`<li>${esc(p.full_name)}${p.is_captain?' (Captain)':''}, age ${ageOf(p.dob)} · ${esc(p.player_id)} · ${esc(p.email)} · ${esc(p.phone)}</li>`).join('')}</ol></details>`).join('')||'<p>No registrations yet.</p>'}</section>`)
+ main.insertAdjacentHTML('beforeend',`<section class="panel mt-4" id="manage"><div class="tag">Host controls</div><h2 class="mt-2">Manage tournament</h2><div class="actions">${link('host-tournament.html?id='+id,'Edit tournament')}<button class="btn" id="publish">${t.status==='draft'?'Publish':'Unpublish'}</button><button class="btn" id="closeReg" ${t.closed&&(Date.parse(t.registration_deadline)<=Date.now()||t.registered>=t.maximum_teams)?'disabled':''}>${t.closed?'Reopen':'Close'} registration</button><button id="remove" class="btn danger">Delete tournament</button></div><h2 class="mt-5">Registered teams (${teams.length})</h2>${teams.map(x=>`<details><summary>${esc(x.team_name)} · ${esc(x.registration_status)}</summary><p class="mt-3">Captain · ${esc(x.captain_name)} · ${esc(x.captain_email)} · ${esc(x.captain_phone)}</p><ol>${x.team_players.map(p=>`<li>${esc(p.full_name)}${p.is_captain?' (Captain)':''}, age ${ageOf(p.dob)} · ${esc(p.player_id)} · ${esc(p.email)} · ${esc(p.phone)} <button class="btn mini danger my-2" data-member="${esc(p.id)}">Remove player</button></li>`).join('')}</ol></details>`).join('')||'<p>No registrations yet.</p>'}</section>`)
+ $('#manage').addEventListener('click',e=>{
+  const member=e.target.dataset.member
+  if(!member)return
+  const team=teams.find(x=>x.team_players.some(p=>p.id===member))
+  const player=team.team_players.find(p=>p.id===member)
+  const others=team.team_players.filter(p=>p.id!==member)
+  const warning=!others.length?'This is the last player. The team will be removed and its slot released.':others.length<t.min_players?'The team will fall below the minimum and be marked incomplete.':'The other players will remain registered.'
+  const dialog=document.createElement('dialog')
+  dialog.className='panel deletion'
+  dialog.innerHTML=`<form><h2>Remove ${esc(player.full_name)}?</h2><p>${esc(team.team_name)} · ${esc(player.player_id)}</p><p>${warning} This permanently removes the registration and online player ID. Downloaded copies will remain.</p>${player.is_captain&&others.length?`<label>New captain<select required name="successor"><option value="">Choose a teammate</option>${others.map(p=>`<option value="${esc(p.id)}">${esc(p.full_name)} · ${esc(p.player_id)}</option>`).join('')}</select></label>`:''}<div class="actions"><button type="button" class="btn">Cancel</button><button class="btn btn-danger">Confirm removal</button></div><p class="danger mt-2" role="alert"></p></form>`
+  main.append(dialog)
+  dialog.onclose=()=>dialog.remove()
+  dialog.querySelector('[type=button]').onclick=()=>dialog.close()
+  dialog.querySelector('form').onsubmit=async ev=>{
+   ev.preventDefault()
+   const confirm=dialog.querySelector('.btn-danger')
+   confirm.disabled=true
+   try{
+    const {message}=await api(path+'/players/'+member,'DELETE',{successor:dialog.querySelector('select')?.value||null,version_at:t.updated_at})
+    sessionStorage.setItem('message',message)
+    location.reload()
+   }catch(err){dialog.querySelector('[role=alert]').textContent=err.message;confirm.disabled=false}
+  }
+  dialog.showModal()
+ })
  const patch=data=>api(path,'PATCH',data).then(()=>location.reload()).catch(e=>notice(e.message))
  $('#publish').onclick=()=>patch({status:t.status==='draft'?'published':'draft'})
  $('#closeReg').onclick=()=>patch({closed:!t.closed})

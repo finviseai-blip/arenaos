@@ -97,6 +97,13 @@ api.post(route+'/register',async(q,s)=>{
  if(entry.players.length<q.t.min_players||entry.players.length>q.t.players_per_team)fail(422,'Enter '+q.t.min_players+' to '+q.t.players_per_team+' players.')
  s.status(201).json({id:read(await q.db.rpc('register_team',{event_id:q.t.id,entry}))})
 })
+api.delete(route+'/players/:player',owner,async(q,s)=>{
+ const member_id=v.id.parse(q.params.player)
+ const successor=q.body?.successor==null?null:v.id.parse(q.body.successor)
+ if(!q.body?.version_at||q.body.version_at!==q.t.updated_at)fail(409,'Roster changed. Refresh to continue.')
+ const message=read(await q.db.rpc('remove_player',{event_id:q.t.id,member_id,successor,version_at:q.t.updated_at}))
+ s.json({message})
+})
 api.get(route+'/registrations',owner,async(q,s)=>{
  let rows=[]
  for(let i=0;;i+=100){
