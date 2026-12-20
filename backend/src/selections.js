@@ -54,7 +54,7 @@ module.exports=function selections(api,read,fail){
   }
  }
  api.get('/selection/inbox',async(q,s)=>s.json(await all(q.db.from('selection_letters').select('*,batch:selection_batches(*)').eq('recipient',q.uid).order('sent_at',{ascending:false}).order('id'))))
- api.get('/selection/hosted',async(q,s)=>s.json(await all(q.db.from('selection_batches').select('*,letters:selection_letters(id,status)').eq('host_id',q.uid).order('updated_at',{ascending:false}).order('id'))))
+ api.get('/selection/hosted',async(q,s)=>s.json(await all(q.db.from('selection_batches').select('*,letters:selection_letters(*)').eq('host_id',q.uid).order('updated_at',{ascending:false}).order('id'))))
  api.get('/selection/hosted/:batch',async(q,s)=>{
   const row=read(await q.db.from('selection_batches').select('*,letters:selection_letters(*)').eq('host_id',q.uid).eq('id',z.uuid().parse(q.params.batch)).maybeSingle())
   if(!row)fail(404,'Selection list unavailable.')

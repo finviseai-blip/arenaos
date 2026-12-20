@@ -32,3 +32,25 @@ form.member-form{max-width:100%}.table-scroll{overflow:auto;border-radius:14px;b
 .selection-table,.selection-table tbody,.selection-table tr,.selection-table td{display:block;width:100%}.selection-table thead{display:none}.selection-table tr{padding:14px;border-bottom:2px solid #414a60}.selection-table td{padding:8px 0;border:none}.selection-table td:before{display:block;font-size:12px;color:var(--gold);margin-bottom:3px}.selection-table td:first-child:before{content:"Player / Account ID"}.selection-table td:nth-child(2):before{content:"Email"}.selection-table td:nth-child(3):before{content:"Mobile"}.selection-table td:nth-child(4):before{content:"Fee (INR)"}.selection-table td small{max-width:none}.selection-table input{min-width:0!important}}
 @media(max-width:490px){header .wrap{gap:6px}header nav{gap:8px;font-size:12px}.letter-nav{font-size:16px;gap:3px}.letter-count{font-size:11px;line-height:19px;min-width:19px}.brand img{width:29px}.brand{font-size:16px}.brand small{letter-spacing:1px}nav .btn{font-size:12px;padding:7px}}
 @media(max-width:365px){header .wrap{flex-wrap:wrap;padding:10px 0}header nav{margin-left:auto}}
+
+.register-tools{display:flex;align-items:center;gap:12px;margin:22px 0 14px;flex-wrap:wrap}
+.register-tools input,.register-tools select{width:auto;margin:0;min-width:0}
+.register-tools input{flex:1 1 260px}
+.register-tools small{min-width:65px;text-align:center}
+.letter-register{width:100%;background:#111929;font-size:15px}
+.letter-register th{background:#1b2234;color:var(--gold);font-size:13px}
+.letter-register td,.letter-register th{padding:15px 12px;border-bottom:1px solid #ffffff14}
+.letter-register td:first-child{width:39%;overflow-wrap:anywhere}
+.letter-register small{display:block;font-size:12px;margin-top:4px}
+.letter-register .compact{display:none}
+.letter-register tr:hover{background:#ffffff06}
+.letter-register .edit-letter{color:var(--gold);display:inline-grid;place-items:center;width:36px;height:38px}
+@media(max-width:760px){
+ .letter-register .extra{display:none}
+ .letter-register .compact{display:block}
+ .letter-register td,.letter-register th{padding:10px 4px;font-size:12px}
+ .letter-register small{font-size:11px}
+ .letter-register .btn,.letter-register .ls{padding:7px 5px;font-size:11px}
+ .letter-register .edit-letter{width:29px}
+ .register-tools select{flex:1}
+}

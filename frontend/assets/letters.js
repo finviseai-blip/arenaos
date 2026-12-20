@@ -117,11 +117,11 @@ async function letterDialog(f,m,canAnswer=false,image=null){
 }
 async function inbox(){
  const items=await api('/selection/inbox')
- main.innerHTML=`<a class="back" href="dashboard.html">← Dashboard</a><span class="tag">Player inbox</span><div class="intro"><h1>Selection Letters (${items.length})</h1>${link('host-selection.html','Host Selection Letter')}</div>
+ main.innerHTML=`<a class="back" href="dashboard.html">← Dashboard</a><span class="tag">Player inbox</span><div class="intro"><h1>Selection Letters (${items.length})</h1></div>
  <p>${items.filter(l=>l.status==='Pending'&&l.batch.deadline>=letterDate()).length} awaiting your response · Deadlines end at midnight in India.</p>
- <section class="grid">${items.map((m,i)=>`<article class="panel"><div class="letter-row">${letterStatus(m)}<small>Ref. ${esc(m.batch.reference)}</small></div><h2 class="mt-3">${esc(m.batch.tournament)}</h2><p>${esc(m.batch.federation)} · ${esc(m.batch.team)}</p><p>${money(m.fee)} · Respond by ${letterDay(m.batch.deadline)}</p><button class="btn gold" data-open="${i}">View letter ${icon('arrow-up-right')}</button></article>`).join('')||'<div class="panel">Your selection letters will appear here when a host sends them.</div>'}</section>
+ ${letterRegister(items,false)}
  <details class="panel mt-4"><summary>My selection contact details</summary><p class="mt-3">Member ID · ${esc(user.id)}</p><form>${field('phone','Mobile number','tel',user.phone||'','data-optional maxlength="24"')}<label class="share"><input type="checkbox" name="share" ${user.share_selection_contact?'checked':''}> Share my email and phone with members searching for players</label><button class="btn">Save contact preferences</button></form></details>`
- main.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{const m=items[b.dataset.open];letterDialog(m.batch,m,true)})
+ bindRegister(items,false)
  submit(async d=>{await api('/selection/contact','PUT',{phone:d.phone.trim(),share_selection_contact:!!d.share});user.phone=d.phone.trim();user.share_selection_contact=!!d.share;notice('Contact preferences saved.')})
  refreshLetterCount()
 }
@@ -132,25 +132,56 @@ function recipientTable(rows,editable=false,host=false){
   return `<tr><td>${cell('player','Player','text','required maxlength="100"')}<small class="d-block">${esc(r.recipient)}</small></td><td>${cell('contact_email','Email','email','maxlength="254"')}</td><td>${cell('mobile','Mobile','tel','maxlength="24" pattern="[+0-9 ()\\-]{7,24}"')}</td><td>${editable?cell('fee','Fee','number','required min="0" max="9999999999.99" step="0.01"'):money(r.fee)}</td>${host?'<td>'+letterStatus(r)+(r.responded_at?'<small class="d-block">'+date(r.responded_at)+'</small>':'')+'</td>':''}<td>${editable?(r.id?'Sent':'<button type="button" class="btn mini danger" data-drop="'+i+'">Remove</button>'):'<button type="button" class="btn mini" data-review="'+i+'">'+(host?'Details':'Preview')+'</button>'}</td></tr>`
  }).join('')}</tbody></table></div>`
 }
-function responseCounts(letters){
- return ['Pending','Accepted','Rejected'].map(s=>'<span class="ls '+s+'">'+letters.filter(m=>m.status===s).length+' '+s+'</span>').join(' ')
+function letterRegister(rows,host){
+ if(!rows.length)return '<p class="panel">'+(host?'Finalized letters and player responses will appear here.':'Your letters will appear here when a host selects you.')+'</p>'
+ return `<div class="register-tools">
+ <input type="search" id="findLetter" aria-label="Search letters" placeholder="${host?'Search player, email, team or tournament':'Search tournament, team or federation'}">
+ <select id="replyFilter" aria-label="Filter by response"><option value="">All responses</option><option>Pending</option><option>Accepted</option><option>Rejected</option></select>
+ <small id="matching" role="status"></small></div>
+ <div class="table-scroll"><table class="letter-register" aria-label="${host?'Sent':'Received'} selection letters">
+ <thead><tr><th>${host?'Player':'Tournament'}</th><th>Status</th><th>Letter</th><th class="extra">Fee</th><th class="extra">Deadline (IST)</th>${host?'<th>Edit</th>':''}</tr></thead>
+ <tbody>${rows.map((m,i)=>{
+ const f=m.batch
+ return `<tr>
+ <td><strong>${esc(host?m.player:f.tournament)}</strong>
+ <small>${esc(host?f.tournament:f.federation)} · ${esc(f.team)}</small><small>Ref. ${esc(f.reference)}</small>
+ <small class="compact">${money(m.fee)} · ${date(f.deadline)}</small></td>
+ <td>${letterStatus(m)}${m.responded_at?'<small>'+date(m.responded_at)+'</small>':m.status==='Pending'&&f.deadline<letterDate()?'<small>Expired</small>':''}</td>
+ <td><button type="button" class="btn mini" ${host?'data-review':'data-open'}="${i}" aria-label="Open letter and details for ${esc(m.player)}">Open</button></td>
+ <td class="extra">${money(m.fee)}</td><td class="extra">${date(f.deadline)}</td>
+ ${host?'<td><a class="edit-letter" href="host-selection.html?id='+encodeURIComponent(f.id)+'&amp;edit=1" aria-label="Edit selection list for '+esc(f.tournament)+'">'+icon('pencil')+'</a></td>':''}</tr>`
+ }).join('')}</tbody></table><p id="noLetters" class="p-3 m-0" hidden>No matching letters. Try another search or response.</p></div>`
+}
+function bindRegister(rows,host){
+ if(!rows.length)return
+ const lines=[...main.querySelectorAll('.letter-register tbody tr')]
+ const terms=rows.map(({batch:f,...m})=>[m.player,m.contact_email,m.mobile,m.recipient,f.federation,f.tournament,f.reference,f.team].join(' ').toLowerCase())
+ lines.forEach((line,i)=>line.querySelector('button').onclick=()=>letterDialog(rows[i].batch,rows[i],!host))
+ function filter(){
+  const q=$('#findLetter').value.trim().toLowerCase(),status=$('#replyFilter').value
+  let found=0
+  lines.forEach((line,i)=>{
+   line.hidden=!terms[i].includes(q)||!!status&&rows[i].status!==status
+   if(!line.hidden)found++
+  })
+  $('#matching').textContent=found+' of '+rows.length
+  $('#noLetters').hidden=!!found
+ }
+ $('#findLetter').oninput=$('#replyFilter').onchange=filter
+ filter()
 }
 async function selectionPage(){
  if(page==='selection-letters')return inbox()
  const params=new URLSearchParams(location.search)
  if(params.has('new'))return composeLetter()
- if(id){
-  const batch=await api('/selection/hosted/'+encodeURIComponent(id))
-  if(params.has('edit'))return composeLetter(batch)
-  main.innerHTML=`<div class="intro"><span class="tag">Host Selection Letter</span>${link('host-selection.html','All lists')}</div><h1>${esc(batch.tournament)}</h1><p>${esc(batch.federation)} · ${esc(batch.team)} · Ref. ${esc(batch.reference)} · Deadline ${letterDay(batch.deadline)}</p>
-  <div class="letter-row">${responseCounts(batch.letters)}${link('host-selection.html?id='+id+'&edit=1',icon('pencil')+' Edit details',true)}${letterAction('reloadList','Refresh')}</div>
-  <h2 class="mt-4">Selection list · ${batch.letters.length}</h2>${recipientTable(batch.letters,false,true)}`
-  main.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>letterDialog(batch,batch.letters[b.dataset.review]))
-  $('#reloadList').onclick=()=>location.reload()
-  return
- }
+ if(id&&params.has('edit'))return composeLetter(await api('/selection/hosted/'+encodeURIComponent(id)))
  const groups=await api('/selection/hosted')
- main.innerHTML=`<span class="tag">Selection lists</span><div class="intro"><h1>Host Selection Letter</h1>${link('host-selection.html?new=1','+ Create selection list',true)}</div><p>Enter federation details once, choose players and send each person a private letter.</p><section class="grid">${groups.map(f=>`<article class="panel"><span class="tag">${esc(f.reference)}</span><h2 class="mt-2">${esc(f.tournament)}</h2><p>${esc(f.federation)} · ${esc(f.team)}</p><div class="letter-row">${responseCounts(f.letters)}</div><div class="actions">${link('host-selection.html?id='+f.id,'Manage list')}${link('host-selection.html?id='+f.id+'&edit=1','Edit')}</div></article>`).join('')||'<div class="panel">Your finalized lists and player responses will appear here.</div>'}</section>`
+ const rows=groups.flatMap(({letters,...batch})=>letters.map(m=>({...m,batch})))
+ main.innerHTML=`<div class="intro"><h1>Host Selection Letter</h1>${link('host-selection.html?new=1','+ Create selection list',true)}</div>
+ <div class="letter-row"><h2 class="m-0">Sent letters (${rows.length})</h2>${letterAction('reloadList',icon('arrow-clockwise')+' Refresh')}</div>
+ ${letterRegister(rows,true)}`
+ bindRegister(rows,true)
+ $('#reloadList').onclick=()=>location.reload()
 }
 async function composeLetter(existing){
  const group_id=existing?.id||crypto.randomUUID(),expected=existing?.revision||0
