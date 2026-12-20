@@ -1,0 +1,9 @@
+# Selection letters
+
+Any authenticated member can create a selection list. A host enters one set of federation, contact, reference, date, tournament, team and deadline details. The logo is required. The next page previews the supplied letter format with placeholders. Search by name, member ID or full email, choose accounts, edit player details and enter each fee in INR. Enter zero for no fee. Names and account IDs are searchable. Recipients can opt into sharing contact details in Selection Letters. Exact email searches echo the supplied address. Private roster phone numbers are never exposed.
+
+Review all rows, open previews, then finalize once. Lists are limited to 150 recipients. Unsent work stays in the open page. The final operation creates inbox letters in one transaction. Edited email and phone fields are for correspondence only. The selected account ID controls delivery. No email, SMS, payment or external message is generated. Host-entered federation identity is not verified by Arena OS.
+
+Selection Letters shows the received count, including answered letters. The counter refreshes on page open, browser focus changes and every 45 seconds while visible. Open a letter to view or download a 1440 × 2036 PNG. Accept or reject once per version through the deadline date in India. Hosts can refresh the response table and inspect individual details after finalization. Adding recipients is allowed. Sent letters cannot be reassigned. Editing shared details resets affected decisions to Pending. Editing only one player's information resets only that decision.
+
+For a new environment apply all migrations in filename order. The selection migration creates the private selection-logos bucket and the access policies. Run node selection-test.cjs on a test instance using BASE_URL and QA containing three separate test accounts in an array of objects with email and pw fields. Test recipients should have empty inboxes. Tests create one batch and two letters.

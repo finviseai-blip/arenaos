@@ -1,0 +1,34 @@
+.letter-links,.letter-review{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin-bottom:22px}
+.letter-links a{border-radius:18px;padding:26px;display:flex;align-items:center;gap:18px;border:1px solid #c79a4866;background:linear-gradient(115deg,#392d20,#181c2a 76%);transition:.22s}
+.letter-links a:hover{border-color:var(--gold);transform:translateY(-3px)}
+.letter-links a>i:first-child{display:grid;place-items:center;border:1px solid #f6c66355;background:#eab55312;width:54px;height:54px;border-radius:14px;font-size:24px;flex-shrink:0}
+.letter-links a>i:last-child{margin-left:auto}.letter-links strong{font-size:22px;letter-spacing:-.03em}.letter-links small,#found small{display:block}
+.letter-count{display:inline-grid;place-items:center;padding:0 6px;border-radius:20px;font:750 13px/22px "Segoe UI",sans-serif;background:var(--gold);color:#111827;min-width:22px;vertical-align:middle}
+.letter-nav{font-size:19px;display:flex;align-items:center;gap:5px}
+.letter-steps{display:flex;gap:10px;margin:12px 0 28px}
+.letter-steps span{flex:1;padding-top:11px;border-top:3px solid #384153;color:var(--soft);font-size:14px}
+.letter-steps .active{border-color:var(--gold);color:var(--gold)}
+.letter-row,.letter-bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.ls{display:inline-block;padding:4px 11px;border-radius:25px;font-size:13px;font-weight:700;background:#e9ae471d;color:var(--gold)}
+.ls.Accepted{color:#6fe2b4;background:#60d4ae19}.ls.Rejected{color:#ff9a99;background:#f97e801d}
+.letter-modal{background:#111929;color:white;width:min(96vw,790px);max-height:94dvh;padding:0;border-radius:17px;border:1px solid #384153}
+.letter-modal[open]{display:flex;flex-direction:column}.letter-modal::backdrop{background:#030611d9;backdrop-filter:blur(4px)}
+.letter-bar{background:#171f30;padding:15px 20px;flex-shrink:0}.letter-bar strong{max-width:60%;overflow-wrap:anywhere}
+.letter-bar #dismiss,.letter-bar #rejectLetter{margin-left:auto}.letter-bar #rejectLetter,.letter-bar [role=alert]{color:#ff9999}
+.letter-info{overflow:auto;padding:20px;min-height:0}.letter-info p{margin-bottom:4px}
+.paper{display:block;width:min(100%,720px);height:auto;margin:16px auto 0;box-shadow:0 15px 38px #04071366;border-radius:3px;aspect-ratio:1440/2036}
+.letter-review{grid-template-columns:minmax(200px,350px) 1fr;align-items:start}.letter-review .paper{margin:0}
+#crest{width:94px;height:94px;background:#fff;border-radius:9px;padding:6px}
+form.member-form{max-width:100%}.table-scroll{overflow:auto;border-radius:14px;border:1px solid #ffffff1c}
+.selection-table{background:#111929;border-collapse:collapse;width:100%;font-size:15px}
+.selection-table th{color:var(--gold);background:#1b2234;font-size:13px;white-space:nowrap}
+.selection-table th,.selection-table td{padding:16px 12px;border-bottom:1px solid #ffffff15;overflow-wrap:anywhere}
+.selection-table td:first-child{min-width:180px}.selection-table td small{font-size:12px;max-width:200px}
+.selection-table input{margin:0;min-width:130px}.selection-table input[type=email]{min-width:195px}.selection-table input[type=number]{min-width:98px}
+#found{max-height:260px;overflow:auto;margin:10px 0}#found button{display:block;text-align:left;padding:13px;width:100%;background:#11182a;color:#fff;border:1px solid #ffffff16;overflow-wrap:anywhere}
+#found button:disabled{opacity:.5}#found button:hover{border-color:var(--gold)}
+.share{display:flex;align-items:center;gap:10px;margin:16px 0}.share input{width:18px;margin:0;min-height:18px}
+@media(max-width:750px){.letter-links,.letter-review{grid-template-columns:1fr;gap:13px}.letter-links a{padding:16px;gap:11px}.letter-links strong{font-size:18px}.letter-links small{font-size:12px}.letter-links a>i:first-child{width:38px;height:38px;font-size:18px}.letter-steps span{font-size:12px}.letter-bar{padding:10px;gap:6px}.letter-bar .btn{padding:8px 11px}.letter-info{padding:10px}.letter-review .paper{max-width:300px;margin:auto}
+.selection-table,.selection-table tbody,.selection-table tr,.selection-table td{display:block;width:100%}.selection-table thead{display:none}.selection-table tr{padding:14px;border-bottom:2px solid #414a60}.selection-table td{padding:8px 0;border:none}.selection-table td:before{display:block;font-size:12px;color:var(--gold);margin-bottom:3px}.selection-table td:first-child:before{content:"Player / Account ID"}.selection-table td:nth-child(2):before{content:"Email"}.selection-table td:nth-child(3):before{content:"Mobile"}.selection-table td:nth-child(4):before{content:"Fee (INR)"}.selection-table td small{max-width:none}.selection-table input{min-width:0!important}}
+@media(max-width:490px){header .wrap{gap:6px}header nav{gap:8px;font-size:12px}.letter-nav{font-size:16px;gap:3px}.letter-count{font-size:11px;line-height:19px;min-width:19px}.brand img{width:29px}.brand{font-size:16px}.brand small{letter-spacing:1px}nav .btn{font-size:12px;padding:7px}}
+@media(max-width:365px){header .wrap{flex-wrap:wrap;padding:10px 0}header nav{margin-left:auto}}

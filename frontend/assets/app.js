@@ -77,7 +77,7 @@ const features=[
  ['collection','View Registered Tournaments','Browse events with teams or find your registered tournaments and ID cards.','registered-tournaments','View tournaments'],
  ['clipboard-check','My Hosted Tournaments','Manage your drafts, registrations and player rosters.','my-tournaments','Manage tournaments']]
 function dashboard(){
- main.innerHTML=`<section class="profile">${/^https:\/\/[a-z0-9.-]+\.googleusercontent\.com\//i.test(user.profile_picture)?`<img src="${esc(user.profile_picture)}" alt="Profile">`:`<span class="avatar">${esc(user.full_name[0].toUpperCase())}</span>`}<div><h1>Welcome, ${esc(user.full_name)}</h1><small>${esc(user.email)}</small></div></section><section class="grid features">${[features[1],features[2],features[0],features[3]].map(([i,n,d,url,a],index)=>`${index===2?'<a href="add-player.html" class="roster-shortcut">'+icon("person-plus")+'<span>Add Player to Registered Tournament</span>'+icon("arrow-up-right")+'</a>':""}<a class="tile" href="${url}.html"><span class="symbol">${icon(i)}</span><h2>${n}</h2><p>${d}</p><span class="go">${a} ${icon('arrow-up-right')}</span></a>`).join('')}</section>`
+ main.innerHTML=`<section class="profile">${/^https:\/\/[a-z0-9.-]+\.googleusercontent\.com\//i.test(user.profile_picture)?`<img src="${esc(user.profile_picture)}" alt="Profile">`:`<span class="avatar">${esc(user.full_name[0].toUpperCase())}</span>`}<div><h1>Welcome, ${esc(user.full_name)}</h1><small>${esc(user.email)}</small></div></section>${letterShortcuts()}<section class="grid features">${[features[1],features[2],features[0],features[3]].map(([i,n,d,url,a],index)=>`${index===2?'<a href="add-player.html" class="roster-shortcut">'+icon("person-plus")+'<span>Add Player to Registered Tournament</span>'+icon("arrow-up-right")+'</a>':""}<a class="tile" href="${url}.html"><span class="symbol">${icon(i)}</span><h2>${n}</h2><p>${d}</p><span class="go">${a} ${icon('arrow-up-right')}</span></a>`).join('')}</section>`
 }
 function facts(t){
  return `<div class="facts">${Object.entries({'Venue':t.location,'Host':t.host_name,'Starts':date(t.start_date),'Ends':date(t.end_date),'Registration opens':date(t.registration_start),'Deadline':date(t.registration_deadline),'Sport':t.sport,'Format':t.tournament_format,'Players incl. captain':range(t),'Teams':t.registered+' / '+t.maximum_teams,'Available slots':t.maximum_teams-t.registered,'Entry fee':+t.registration_fee?'₹'+t.registration_fee:'Free','Match timings':t.match_timings||'Not specified'}).map(([k,v])=>`<div><small>${k}</small>${esc(v)}</div>`).join('')}</div>`
@@ -355,6 +355,12 @@ async function start(){
  db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')location.replace('login.html')})
  user=await api('/profile')
  }
+ if(session){
+ nav.insertAdjacentHTML('afterbegin','<a class="letter-nav" href="selection-letters.html" aria-label="Selection letters">'+icon('envelope')+' <span class="letter-count" hidden></span></a>')
+ refreshLetterCount()
+ setInterval(()=>{if(!document.hidden)refreshLetterCount()},45000)
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshLetterCount()})
+ }
  if(page==='index')return home()
  if(authPage)return auth(page==='signup')
  const i=features.findIndex(x=>x[3]===page)
@@ -363,9 +369,10 @@ async function start(){
  if(i===0)await host()
  else if(i>0)await list(i)
  else if(page==='register-team')await register()
+ else if(page==='selection-letters'||page==='host-selection')await selectionPage()
  else if(page==='add-player')await addPlayer()
  else await detail()
- main.insertAdjacentHTML('afterbegin','<a class="back" href="dashboard.html">← Dashboard</a>')
+ if(page!=='selection-letters')main.insertAdjacentHTML('afterbegin','<a class="back" href="dashboard.html">← Dashboard</a>')
  }
  if(sessionStorage.message){notice(sessionStorage.message);sessionStorage.removeItem('message')}
 }

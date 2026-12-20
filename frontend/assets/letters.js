@@ -1,0 +1,270 @@
+const letterDate=()=>new Date(Date.now()+19800000).toISOString().slice(0,10)
+const money=n=>'₹'+Number(n).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})
+const letterDay=s=>new Date(s+'T12:00').toLocaleDateString('en-GB',{day:'2-digit',month:'long',year:'numeric'})
+const letterStatus=l=>'<span class="ls '+l.status+'">'+l.status+'</span>'
+const letterAction=(key,title,gold=false)=>'<button type="button" id="'+key+'" class="btn '+(gold?'gold':'')+'">'+title+'</button>'
+const letterFields=['federation','address','email','phone','logo','reference','issued','deadline','team','tournament']
+const memberFields=['recipient','player','contact_email','mobile','fee']
+const pickLetter=(obj,fields)=>Object.fromEntries(fields.map(k=>[k,obj[k]]))
+const letterLogos=new Map()
+function letterShortcuts(){
+ return `<section class="letter-links"><a href="selection-letters.html">${icon('envelope-paper')}<div><strong>Selection Letters <span class="letter-count" hidden></span></strong><small>View invitations and respond</small></div>${icon('arrow-up-right')}</a><a href="host-selection.html">${icon('send')}<div><strong>Host Selection Letter</strong><small>Create letters and track replies</small></div>${icon('arrow-up-right')}</a></section>`
+}
+async function refreshLetterCount(){
+ try{
+  const {count}=await api('/selection/count')
+  document.querySelectorAll('.letter-count').forEach(el=>{el.textContent=count;el.hidden=count===0})
+ }catch{}
+}
+async function letterLogo(key){
+ if(letterLogos.has(key))return letterLogos.get(key)
+ const {data,error}=await db.storage.from('selection-logos').download(key)
+ if(error)throw Error('Could not load federation logo. Refresh and try again.')
+ const img=await createImageBitmap(data)
+ letterLogos.set(key,img)
+ return img
+}
+function letterImage(canvas,f,m,img){
+ canvas.width=1440;canvas.height=2036
+ const c=canvas.getContext('2d'),ink='#101b32',gold='#946715',faint='#465369'
+ const rect=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)}
+ const text=(s,x,y,size,width=1200,col=ink,bold=400,font='Arial')=>{
+  c.fillStyle=col;c.font=bold+' '+size+'px '+font;c.fillText(String(s),x,y,width)
+ }
+ const block=(str,x,y,width,limit,size,leading,color=ink,bold=400,font='Georgia')=>{
+  let lines=[]
+  for(;;size--){
+   c.font=bold+' '+size+'px '+font
+   lines=['']
+   for(const word of str.trim().split(/\s+/)){
+    const line=(lines.at(-1)+' '+word).trim()
+    if(lines.at(-1)&&c.measureText(line).width>width)lines.push(word)
+    else lines[lines.length-1]=line
+   }
+   if(lines.length<=limit||size<=16)break
+  }
+  lines.forEach((line,i)=>text(line,x,y+leading*i,size,width,color,bold,font))
+ }
+ rect(0,0,1440,2036,'#fffefb');rect(0,0,1440,28,ink);rect(0,28,1440,8,'#d6ac59')
+ const ratio=Math.min(178/img.width,178/img.height)
+ c.drawImage(img,204-img.width*ratio/2,191-img.height*ratio/2,img.width*ratio,img.height*ratio)
+ rect(337,99,3,195,'#e4d6b6')
+ text(f.federation,379,146,51,946,ink,700,'Georgia')
+ block(f.address,379,201,940,2,28,35,faint,400,'Arial')
+ text('Contact No.  '+f.phone+'     •     Email  '+f.email,379,283,26,940,faint)
+ rect(112,348,1216,3,ink)
+ text('Ref. No.  '+f.reference,112,405,29,740,ink,700)
+ c.textAlign='right';text('Date  '+letterDay(f.issued),1328,405,29,445,faint);c.textAlign='center'
+ text('OFFICIAL PLAYER SELECTION LETTER',720,563,50,1220,ink,700,'Georgia')
+ rect(627,606,186,5,'#c6973e')
+ c.textAlign='left'
+ text('To,',112,704,36,1200,ink,400,'Georgia')
+ text(m.player,112,764,42,1200,ink,700,'Georgia')
+ block('Subject: Selection for participation in '+f.tournament,112,872,1216,2,37,48,ink,700)
+ text('Dear '+m.player+',',112,1017,37,1216,ink,400,'Georgia')
+ block('We are pleased to inform you that you have been officially selected to represent '+f.team+' in the upcoming '+f.tournament+', organised by '+f.federation+'.',112,1106,1216,5,38,52)
+ block('Your selection is based on your performance, skills and dedication. We congratulate you on this achievement and look forward to your participation in the tournament.',112,1416,1216,4,38,52)
+ rect(112,1660,1216,186,'#f6f2e8');rect(112,1660,8,186,'#be933e')
+ text('LAST DATE OF ACCEPTANCE',158,1725,24,635,gold,700)
+ text(letterDay(f.deadline),158,1794,41,630,ink,700,'Georgia')
+ text('PARTICIPATION FEE',861,1725,24,410,gold,700)
+ text(m.fee===null?'[Individual fee]':money(m.fee),861,1794,41,409,ink,700)
+ rect(0,1932,1440,104,ink)
+ text('ARENA OS',112,1998,34,240,'#f6cb73',700)
+ text('BY FINVISEAI',318,1998,22,220,'#fff',700)
+ c.textAlign='right';text(f.federation,1328,1998,26,755,'#fff')
+}
+function saveLetter(canvas,name){
+ canvas.toBlob(blob=>{
+  if(!blob)return notice('Could not generate PNG.')
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(blob);a.download='Selection-'+name.replace(/[^\p{L}\p{N}-]+/gu,'-').slice(0,80)+'.png'
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+ },'image/png')
+}
+async function letterDialog(f,m,canAnswer=false,image=null){
+ try{
+ const img=image||await letterLogo(f.logo)
+ const dialog=document.createElement('dialog')
+ dialog.className='letter-modal'
+ const expired=f.deadline<letterDate()
+ dialog.innerHTML=`<div class="letter-bar"><strong>${esc(m.player)}</strong>${m.status?letterStatus(m):''}${letterAction('dismiss','Close')}</div>
+ <div class="letter-info"><p>${esc(f.team)} · ${esc(f.tournament)} · ${money(m.fee)}</p><small>${esc(m.contact_email||'')} ${esc(m.mobile||'')} · Deadline ${letterDay(f.deadline)} IST</small>
+ ${canAnswer?'<p class="mt-2">Sent by an Arena OS member. Confirm the federation and any fee independently before paying.</p>':'<small class="d-block">Member ID · '+esc(m.recipient)+'</small>'}
+ <canvas class="paper" aria-label="Selection letter for ${esc(m.player)}"></canvas></div>
+ <div class="letter-bar">${letterAction('downloadLetter',icon('download')+' PNG')}${canAnswer&&m.status==='Pending'?(expired?'<span>Deadline passed</span>':letterAction('rejectLetter','Reject')+letterAction('acceptLetter','Accept',true)):''}<span role="alert"></span></div>`
+ document.body.append(dialog)
+ dialog.onclose=()=>dialog.remove()
+ const canvas=dialog.querySelector('canvas')
+ letterImage(canvas,f,m,img)
+ dialog.querySelector('#dismiss').onclick=()=>dialog.close()
+ dialog.querySelector('#downloadLetter').onclick=()=>saveLetter(canvas,m.player+'-'+f.reference)
+ async function answer(decision){
+  if(!confirm((decision==='Accepted'?'Accept':'Reject')+' this selection for '+f.tournament+'? Your response will be shared with the host.'))return
+  const buttons=dialog.querySelectorAll('#acceptLetter,#rejectLetter')
+  buttons.forEach(b=>b.disabled=true)
+  try{
+   await api('/selection/answer/'+m.id,'POST',{expected:m.version,decision})
+   dialog.close();await inbox();notice('Response saved · '+decision)
+  }catch(e){dialog.querySelector('[role=alert]').textContent=e.message;buttons.forEach(b=>b.disabled=false)}
+ }
+ if(dialog.querySelector('#acceptLetter')){
+  dialog.querySelector('#acceptLetter').onclick=()=>answer('Accepted')
+  dialog.querySelector('#rejectLetter').onclick=()=>answer('Rejected')
+ }
+ dialog.showModal()
+ }catch(e){notice(e.message)}
+}
+async function inbox(){
+ const items=await api('/selection/inbox')
+ main.innerHTML=`<a class="back" href="dashboard.html">← Dashboard</a><span class="tag">Player inbox</span><div class="intro"><h1>Selection Letters (${items.length})</h1>${link('host-selection.html','Host Selection Letter')}</div>
+ <p>${items.filter(l=>l.status==='Pending'&&l.batch.deadline>=letterDate()).length} awaiting your response · Deadlines end at midnight in India.</p>
+ <section class="grid">${items.map((m,i)=>`<article class="panel"><div class="letter-row">${letterStatus(m)}<small>Ref. ${esc(m.batch.reference)}</small></div><h2 class="mt-3">${esc(m.batch.tournament)}</h2><p>${esc(m.batch.federation)} · ${esc(m.batch.team)}</p><p>${money(m.fee)} · Respond by ${letterDay(m.batch.deadline)}</p><button class="btn gold" data-open="${i}">View letter ${icon('arrow-up-right')}</button></article>`).join('')||'<div class="panel">Your selection letters will appear here when a host sends them.</div>'}</section>
+ <details class="panel mt-4"><summary>My selection contact details</summary><p class="mt-3">Member ID · ${esc(user.id)}</p><form>${field('phone','Mobile number','tel',user.phone||'','data-optional maxlength="24"')}<label class="share"><input type="checkbox" name="share" ${user.share_selection_contact?'checked':''}> Share my email and phone with members searching for players</label><button class="btn">Save contact preferences</button></form></details>`
+ main.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{const m=items[b.dataset.open];letterDialog(m.batch,m,true)})
+ submit(async d=>{await api('/selection/contact','PUT',{phone:d.phone.trim(),share_selection_contact:!!d.share});user.phone=d.phone.trim();user.share_selection_contact=!!d.share;notice('Contact preferences saved.')})
+ refreshLetterCount()
+}
+function recipientTable(rows,editable=false,host=false){
+ if(!rows.length)return '<p class="panel">Search for members above to start your selection list.</p>'
+ return `<div class="table-scroll"><table class="selection-table"><thead><tr><th>Player / Account ID</th><th>Email</th><th>Mobile</th><th>Fee (INR)</th>${host?'<th>Status</th>':''}<th>Actions</th></tr></thead><tbody>${rows.map((r,i)=>{
+  const cell=(key,label,type,attrs)=>editable?`<input type="${type}" aria-label="${label} ${i+1}" data-key="${key}" data-index="${i}" value="${esc(r[key])}" ${attrs}>`:esc(r[key]||'—')
+  return `<tr><td>${cell('player','Player','text','required maxlength="100"')}<small class="d-block">${esc(r.recipient)}</small></td><td>${cell('contact_email','Email','email','maxlength="254"')}</td><td>${cell('mobile','Mobile','tel','maxlength="24" pattern="[+0-9 ()\\-]{7,24}"')}</td><td>${editable?cell('fee','Fee','number','required min="0" max="9999999999.99" step="0.01"'):money(r.fee)}</td>${host?'<td>'+letterStatus(r)+(r.responded_at?'<small class="d-block">'+date(r.responded_at)+'</small>':'')+'</td>':''}<td>${editable?(r.id?'Sent':'<button type="button" class="btn mini danger" data-drop="'+i+'">Remove</button>'):'<button type="button" class="btn mini" data-review="'+i+'">'+(host?'Details':'Preview')+'</button>'}</td></tr>`
+ }).join('')}</tbody></table></div>`
+}
+function responseCounts(letters){
+ return ['Pending','Accepted','Rejected'].map(s=>'<span class="ls '+s+'">'+letters.filter(m=>m.status===s).length+' '+s+'</span>').join(' ')
+}
+async function selectionPage(){
+ if(page==='selection-letters')return inbox()
+ const params=new URLSearchParams(location.search)
+ if(params.has('new'))return composeLetter()
+ if(id){
+  const batch=await api('/selection/hosted/'+encodeURIComponent(id))
+  if(params.has('edit'))return composeLetter(batch)
+  main.innerHTML=`<div class="intro"><span class="tag">Host Selection Letter</span>${link('host-selection.html','All lists')}</div><h1>${esc(batch.tournament)}</h1><p>${esc(batch.federation)} · ${esc(batch.team)} · Ref. ${esc(batch.reference)} · Deadline ${letterDay(batch.deadline)}</p>
+  <div class="letter-row">${responseCounts(batch.letters)}${link('host-selection.html?id='+id+'&edit=1',icon('pencil')+' Edit details',true)}${letterAction('reloadList','Refresh')}</div>
+  <h2 class="mt-4">Selection list · ${batch.letters.length}</h2>${recipientTable(batch.letters,false,true)}`
+  main.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>letterDialog(batch,batch.letters[b.dataset.review]))
+  $('#reloadList').onclick=()=>location.reload()
+  return
+ }
+ const groups=await api('/selection/hosted')
+ main.innerHTML=`<span class="tag">Selection lists</span><div class="intro"><h1>Host Selection Letter</h1>${link('host-selection.html?new=1','+ Create selection list',true)}</div><p>Enter federation details once, choose players and send each person a private letter.</p><section class="grid">${groups.map(f=>`<article class="panel"><span class="tag">${esc(f.reference)}</span><h2 class="mt-2">${esc(f.tournament)}</h2><p>${esc(f.federation)} · ${esc(f.team)}</p><div class="letter-row">${responseCounts(f.letters)}</div><div class="actions">${link('host-selection.html?id='+f.id,'Manage list')}${link('host-selection.html?id='+f.id+'&edit=1','Edit')}</div></article>`).join('')||'<div class="panel">Your finalized lists and player responses will appear here.</div>'}</section>`
+}
+async function composeLetter(existing){
+ const group_id=existing?.id||crypto.randomUUID(),expected=existing?.revision||0
+ let fixed=existing?pickLetter(existing,letterFields):{issued:letterDate(),email:user.email,phone:user.phone||''}
+ let logo=existing?await letterLogo(existing.logo):null,file=null
+ const rows=existing?existing.letters.map(m=>({...pickLetter(m,memberFields),id:m.id})):[]
+ const sender='host-selection.html'+(existing?'?id='+group_id:'')
+ function step(n){
+  main.innerHTML=`<a class="back" href="${sender}">← Hosted letters</a><span class="tag">Host Selection Letter · ${n} of 4</span><h1>${['Federation & tournament','Preview your letter','Select players','Review & send'][n-1]}</h1>
+  <div class="letter-steps">${['Details','Preview','Players','Review'].map((s,i)=>'<span class="'+(i<n?'active':'')+'">'+s+'</span>').join('')}</div><section id="stage"></section>`
+  window.scrollTo(0,0)
+  return $('#stage')
+ }
+ function detailsStep(){
+  const input=(key,title,type='text',max=100,attrs='')=>field(key,title,type,fixed[key]||'','maxlength="'+max+'" '+attrs)
+  step(1).innerHTML=`<form class="panel"><h2>Federation</h2><div class="fields">${input('federation','Federation name')}${input('reference','Reference number','text',60)}<div class="wide">${input('address','Registered office address','textarea',180)}</div>${input('phone','Contact number','tel',24,'pattern="[+0-9 ()\\-]{7,24}"')}${input('email','Official email address','email',160)}
+  <label class="wide">Federation logo · JPEG, PNG or WebP up to 5 MB<input name="image" type="file" accept="image/jpeg,image/png,image/webp" ${logo?'':'required'}></label><canvas id="crest" width="180" height="180" ${logo?'':'hidden'}></canvas></div>
+  <h2 class="mt-4">Tournament</h2><div class="fields">${input('tournament','Tournament name','text',120)}${input('team','Team name')}${input('issued','Letter date','date')}${input('deadline','Last date of acceptance (IST)','date',100,'min="'+letterDate()+'"')}</div>
+  <div class="actions">${link(sender,'Cancel')}<button class="btn gold">Next · Preview</button></div></form>`
+  function crest(){
+   const canvas=$('#crest'),ctx=canvas.getContext('2d')
+   ctx.clearRect(0,0,180,180)
+   const ratio=Math.min(180/logo.width,180/logo.height)
+   ctx.drawImage(logo,(180-logo.width*ratio)/2,(180-logo.height*ratio)/2,logo.width*ratio,logo.height*ratio)
+   canvas.hidden=false
+  }
+  if(logo)crest()
+  const upload=$('[name=image]')
+  upload.onchange=async()=>{
+   const chosen=upload.files[0]
+   if(!chosen)return
+   const next=$('form button.gold');next.disabled=true
+   try{
+    if(chosen.size>5242880||!['image/jpeg','image/png','image/webp'].includes(chosen.type))throw Error()
+    const img=await createImageBitmap(chosen)
+    if(img.width*img.height>24000000)throw Error()
+    logo=img;file=chosen;fixed.logo='';crest()
+    upload.setCustomValidity('')
+   }catch{upload.setCustomValidity('Choose a valid JPEG, PNG or WebP under 5 MB and 24 megapixels.');upload.reportValidity()}
+   finally{next.disabled=false}
+  }
+  submit(async({image,...values})=>{
+   for(const k in values){values[k]=values[k].trim();if(!values[k])throw Error('Complete all federation and tournament details.')}
+   if(!logo)throw Error('Choose a logo first.')
+   if(values.issued>values.deadline)throw Error('Issue date must be on or before the deadline.')
+   fixed={...values,logo:fixed.logo||''}
+   previewStep()
+  })
+ }
+ function previewStep(){
+  step(2).innerHTML=`<p>The name and fee will be personalized for each player.</p><canvas class="paper" aria-label="Letter template preview"></canvas><div class="actions justify-content-center">${letterAction('previous','Previous')}${letterAction('next','Next · Select players',true)}</div>`
+  letterImage($('.paper'),fixed,{player:'[Player name]',fee:null},logo)
+  $('#previous').onclick=detailsStep;$('#next').onclick=memberStep
+ }
+ function memberStep(){
+  step(3).innerHTML=`<section class="panel"><label>Find a member<input id="findMember" autocomplete="off" type="search" placeholder="Name, full email or user ID" maxlength="254"></label><div id="found" aria-live="polite"></div><small>Type at least two characters. Shared contact details fill automatically. Delivery follows the account ID, even if you edit an email.</small></section>
+  <form class="member-form"><h2 class="mt-4" id="total"></h2><div id="memberRows"></div><div class="actions">${letterAction('previous','Previous')}<button class="btn gold">Next · Review</button></div></form>`
+  const search=$('#findMember'),found=$('#found'),table=$('#memberRows')
+  function update(){
+   $('#total').textContent=rows.length+' selected · up to 150'
+   table.innerHTML=recipientTable(rows,true)
+   table.querySelectorAll('[data-drop]').forEach(b=>b.onclick=()=>{rows.splice(+b.dataset.drop,1);update()})
+  }
+  table.oninput=e=>{
+   const {index,key}=e.target.dataset
+   if(key)rows[index][key]=e.target.value
+  }
+  let timer,seq=0
+  search.oninput=()=>{
+   const term=search.value.trim(),request=++seq
+   clearTimeout(timer);found.replaceChildren()
+   if(term.length<2)return
+   found.textContent='Searching…'
+   timer=setTimeout(async()=>{
+    try{
+     const people=await api('/selection/search','POST',{term})
+     if(seq!==request)return
+     found.innerHTML=people.map((p,i)=>`<button type="button" data-person="${i}" ${rows.some(m=>m.recipient===p.id)?'disabled':''}><strong>${esc(p.full_name)}</strong> ${esc(p.email||'')}<small>${esc(p.id)}</small></button>`).join('')||'No matching member. Try the full email or user ID.'
+     found.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+      const p=people[b.dataset.person]
+      if(rows.length>=150)return notice('This list is full.')
+      if(rows.some(m=>m.recipient===p.id))return
+      rows.push({recipient:p.id,player:p.full_name,contact_email:p.email||'',mobile:p.phone||'',fee:''})
+      search.value='';found.replaceChildren();update();search.focus()
+     })
+    }catch(e){found.textContent=e.message}
+   },260)
+  }
+  $('#previous').onclick=previewStep
+  update()
+  submit(async()=>{
+   if(!rows.length)throw Error('Select at least one member.')
+   for(const r of rows){
+    r.player=r.player.trim();r.contact_email=r.contact_email.trim();r.mobile=r.mobile.trim()
+    if(!r.player||r.fee==='')throw Error('Enter a player name and fee for everyone. Use 0 for free.')
+    r.fee=Number(r.fee)
+   }
+   reviewStep()
+  })
+ }
+ function reviewStep(){
+  step(4).innerHTML=`<div class="letter-review"><canvas class="paper" aria-label="Sample personalized letter"></canvas><article class="panel"><span class="tag">Shared details</span><h2 class="mt-2">${esc(fixed.federation)}</h2><p>${esc(fixed.address)}<br>${esc(fixed.email)} · ${esc(fixed.phone)}</p><p>Ref. ${esc(fixed.reference)} · ${letterDay(fixed.issued)}</p><h3>${esc(fixed.tournament)}</h3><p>${esc(fixed.team)} · Respond by ${letterDay(fixed.deadline)}</p><p>${expected?'Changed letters return to Pending for a fresh decision. Unchanged responses stay intact.':'Letters go directly to the selected Arena OS inboxes. No external email is sent.'}</p></article></div>
+  <h2 class="mt-4">Recipients (${rows.length})</h2>${recipientTable(rows)}<div class="actions">${letterAction('previous','Previous')}${letterAction('finalize',expected?'Finalize changes':'Finalize & send ('+rows.length+')',true)}</div>`
+  letterImage($('.paper'),fixed,rows[0],logo)
+  main.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>letterDialog(fixed,rows[b.dataset.review],false,logo))
+  $('#previous').onclick=memberStep
+  $('#finalize').onclick=async()=>{
+   $('#finalize').disabled=true;$('#previous').disabled=true
+   try{
+    if(!fixed.logo)fixed.logo=(await api('/selection/logo','POST',file)).key
+    await api('/selection/send','POST',{group_id,expected,fixed,members:rows.map(m=>pickLetter(m,memberFields))})
+    go('host-selection.html?id='+group_id,expected?'Selection list updated.':'Selection letters delivered.')
+   }catch(e){notice(e.message);$('#finalize').disabled=false;$('#previous').disabled=false}
+  }
+ }
+ detailsStep()
+}
