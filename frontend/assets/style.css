@@ -2,3 +2,12 @@
 @media(max-width:900px){.filters{grid-template-columns:repeat(3,1fr)}.detail{grid-template-columns:1fr}.hero h1{font-size:60px}}
 @media(max-width:700px){.hero,.features,.fields{grid-template-columns:1fr}.hero canvas{width:85%;margin:0 auto}.hero{padding:14px 0}.hero h1{font-size:clamp(51px,13vw,70px)}.hero p{font-size:16px}.filters{grid-template-columns:1fr 1fr}.brand{font-size:18px;gap:4px}.brand img{width:35px}.brand small{font-size:7px;letter-spacing:2px}nav{gap:10px;font-size:13px}.btn{font-size:14px;padding:11px 14px}nav .btn{padding:8px 10px}main.wrap{padding-top:28px}header .wrap{min-height:70px}.intro{display:block}.profile h1{font-size:24px}.profile{gap:10px}.profile>div{min-width:0}.tag{font-size:10px}.hero .actions{gap:9px}.facts{font-size:14px}.auth{margin-top:0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.pass{padding:15px;background:#141b2d;border-radius:17px;border:1px solid #ffffff1a;min-width:0}
+.pass canvas{width:100%;aspect-ratio:1200/752;display:block;border-radius:12px}
+.pass .actions,.rosterhead{display:flex;justify-content:space-between;align-items:center;overflow-wrap:anywhere}
+.pass .actions span{min-width:0}
+.rosterhead{margin-bottom:18px}.rosterhead h2{margin:0;font-size:22px}
+.deletion{width:min(92%,490px);color:#fff}.deletion::backdrop{background:#030611ce;backdrop-filter:blur(5px)}
+.deletion .btn-danger{background:#b72b43;border-color:#f3667d;color:white}
+[hidden]{display:none!important}#count{color:var(--gold)}#cards{scroll-margin-top:24px}
+

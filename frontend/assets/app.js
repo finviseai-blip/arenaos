@@ -67,25 +67,34 @@ function auth(signup){
 const features=[
  ['trophy','Host a Tournament','Set the rules, upload your poster and open team registrations.','host-tournament','Create tournament'],
  ['people','Join a Tournament','Find a competition and register your full team.','join-tournament','Explore tournaments'],
- ['collection','All Registered Tournaments','Browse published events that already have teams on board.','registered-tournaments','View tournaments'],
+ ['collection','All Registered Tournaments','Browse events with teams or find your registered tournaments and ID cards.','registered-tournaments','View tournaments'],
  ['clipboard-check','My Hosted Tournaments','Manage your drafts, registrations and player rosters.','my-tournaments','Manage tournaments']]
 function dashboard(){
  main.innerHTML=`<section class="profile">${/^https:\/\/[a-z0-9.-]+\.googleusercontent\.com\//i.test(user.profile_picture)?`<img src="${esc(user.profile_picture)}" alt="Profile">`:`<span class="avatar">${esc(user.full_name[0].toUpperCase())}</span>`}<div><h1>Welcome, ${esc(user.full_name)}</h1><small>${esc(user.email)}</small></div></section><section class="grid features">${features.map(([i,n,d,url,a])=>`<a class="tile" href="${url}.html"><span class="symbol">${icon(i)}</span><h2>${n}</h2><p>${d}</p><span class="go">${a} ${icon('arrow-up-right')}</span></a>`).join('')}</section>`
 }
 function facts(t){
- return `<div class="facts">${Object.entries({'Venue':t.location,'Host':t.host_name,'Starts':date(t.start_date),'Ends':date(t.end_date),'Registration opens':date(t.registration_start),'Deadline':date(t.registration_deadline),'Sport':t.sport,'Format':t.tournament_format,'Players per team':t.players_per_team,'Teams':t.registered+' / '+t.maximum_teams,'Available slots':t.maximum_teams-t.registered,'Entry fee':+t.registration_fee?'₹'+t.registration_fee:'Free','Match timings':t.match_timings||'Not specified'}).map(([k,v])=>`<div><small>${k}</small>${esc(v)}</div>`).join('')}</div>`
+ return `<div class="facts">${Object.entries({'Venue':t.location,'Host':t.host_name,'Starts':date(t.start_date),'Ends':date(t.end_date),'Registration opens':date(t.registration_start),'Deadline':date(t.registration_deadline),'Sport':t.sport,'Format':t.tournament_format,'Players incl. captain':range(t),'Teams':t.registered+' / '+t.maximum_teams,'Available slots':t.maximum_teams-t.registered,'Entry fee':+t.registration_fee?'₹'+t.registration_fee:'Free','Match timings':t.match_timings||'Not specified'}).map(([k,v])=>`<div><small>${k}</small>${esc(v)}</div>`).join('')}</div>`
 }
 const poster=t=>`<img class="poster" src="${esc(t.image)}" alt="${esc(t.tournament_name)} poster"><div class="status">${esc(t.status)} · ${status(t)}</div>`
+async function entries(){
+ const {data,error}=await db.rpc('my_entries')
+ if(error)throw Error('Could not load your player IDs. Please refresh.')
+ return data
+}
 async function list(mode){
- const rows=await api(['/tournaments','/registered-tournaments','/my-tournaments'][mode-1])
+ const personal=mode===2&&new URLSearchParams(location.search).get('view')==='mine'
+ const mine=mode===2?await entries():{}
+ const tabs=mode===2?`<div class="actions">${link('registered-tournaments.html','All tournaments',!personal)}${link('registered-tournaments.html?view=mine','My registered tournaments',personal)}</div>${personal?'<p class="mt-3">Open a tournament to download your ID. Only published tournaments matching your verified player email appear here.</p>':''}`:''
+
+ const rows=(await api(['/tournaments','/registered-tournaments','/my-tournaments'][mode-1])).filter(t=>!personal||mine[t.id])
  const filter=(k,n,opts)=>`<select aria-label="${n}" id="${k}"><option value="">${n}</option>${opts.map(o=>'<option>'+esc(o)+'</option>').join('')}</select>`
  const choices=k=>[...new Set(rows.map(t=>t[k]))].sort()
- main.innerHTML=`<div class="intro"><h1>${features[mode][1]}</h1>${mode===3?link('host-tournament.html','+ Host a tournament',true):''}</div><p>${features[mode][2]}</p><section class="filters"><input type="search" placeholder="Search tournaments" aria-label="Search tournaments">${filter('sport','All sports',choices('sport'))}${filter('location','All locations',choices('location'))}${filter('tournament_format','All formats',choices('tournament_format'))}${filter('state','All statuses',choicesStatus())}${filter('sort','Earliest first',['Latest first'])}</section><div class="grid"></div>`
+ main.innerHTML=`<div class="intro"><h1>${features[mode][1]}</h1>${mode===3?link('host-tournament.html','+ Host a tournament',true):''}</div><p>${features[mode][2]}</p>${tabs}<section class="filters"><input type="search" placeholder="Search tournaments" aria-label="Search tournaments">${filter('sport','All sports',choices('sport'))}${filter('location','All locations',choices('location'))}${filter('tournament_format','All formats',choices('tournament_format'))}${filter('state','All statuses',choicesStatus())}${filter('sort','Earliest first',['Latest first'])}</section><div class="grid"></div>`
  function choicesStatus(){return [...new Set(rows.map(status))]}
  function render(){
  const matches=rows.filter(t=>t.tournament_name.toLowerCase().includes($('input').value.trim().toLowerCase())&&['sport','location','tournament_format','state'].every(k=>!$('#'+k).value||$('#'+k).value===(k==='state'?status(t):t[k])))
  if($('#sort').value)matches.reverse()
- $('.grid').innerHTML=matches.map(t=>`<article class="tile">${poster(t)}<h2>${esc(t.tournament_name)}</h2><p class="summary">${esc(t.description)}</p>${facts(t)}<div class="actions mt-auto">${link(details(t),'View details',true)}${t.host_user_id===user.id?link(details(t)+'#manage','Manage'):''}</div></article>`).join('')||'<p class="panel">'+(rows.length?'No matching tournaments.':mode===3?'Your tournaments will appear here.':mode===2?'No published tournaments have received registrations yet.':'No tournaments have been published yet.')+'</p>'
+ $('.grid').innerHTML=matches.map(t=>`<article class="tile">${poster(t)}<h2>${esc(t.tournament_name)}</h2><p class="summary">${esc(t.description)}</p>${facts(t)}<div class="actions mt-auto">${link(details(t),'View details',!mine[t.id])}${mine[t.id]?link(details(t)+'#cards','My player ID',true):''}${t.host_user_id===user.id?link(details(t)+'#manage','Manage'):''}</div></article>`).join('')||'<p class="panel">'+(rows.length?'No matching tournaments.':personal?'No registered tournaments match your verified email yet.':mode===3?'Your tournaments will appear here.':mode===2?'No published tournaments have received registrations yet.':'No tournaments have been published yet.')+'</p>'
  }
  $('.filters').oninput=render;render()
 }
@@ -98,7 +107,7 @@ async function host(){
  main.innerHTML=`<form><span class="tag">Tournament setup</span><h1>${id?'Edit tournament':'Host a Tournament'}</h1>
  ${section('Event details',f('tournament_name','Tournament name','text','minlength="2" maxlength="120"')+f('sport','Sport','text','placeholder="Football" maxlength="60"')+'<div class="wide">'+f('description','Description','textarea','maxlength="3000"')+'</div>'+f('location','Location','text','maxlength="200"')+f('maps_link','Google Maps link','url','placeholder="https://maps.app.goo.gl/…"')+`<div class="wide"><label>Poster · JPEG, PNG or WebP up to 5 MB<input name="poster" type="file" accept="image/jpeg,image/png,image/webp" ${id?'':'required'}></label><img class="poster mt-3" id="preview" alt="Poster preview" ${id?'src="'+esc(t.image)+'"':'hidden'}></div>`)}
  ${section('Dates & registration',f('start_date','Start date','date')+f('end_date','End date','date')+field('registration_start','Opens · local time','datetime-local',local(t.registration_start))+field('registration_deadline','Closes · local time','datetime-local',local(t.registration_deadline))+f('match_timings','Match timings (optional)','text','data-optional maxlength="150"'))}
- ${section('Team rules',f('tournament_format','Format',['League','Knockout','Hybrid'])+f('players_per_team','Exact players per team','number','min="1" max="100" '+(t.registered?'readonly':''))+f('maximum_teams','Maximum teams','number','min="'+(t.registered||1)+'" max="10000"')+field('feeType','Registration type',['Free','Paid'],+t.registration_fee?'Paid':'Free')+f('registration_fee','Fee per team (INR)','number','min="0.01" step="0.01" max="99999999.99"'))}
+ ${section('Team rules',f('tournament_format','Format',['League','Knockout','Hybrid'])+f('min_players','Minimum players incl. captain','number','min="1" max="100" '+(t.registered?'readonly':''))+f('players_per_team','Maximum players incl. captain','number','min="1" max="100" '+(t.registered?'readonly':''))+f('maximum_teams','Maximum teams','number','min="'+(t.registered||1)+'" max="10000"')+field('feeType','Registration type',['Free','Paid'],+t.registration_fee?'Paid':'Free')+f('registration_fee','Fee per team (INR)','number','min="0.01" step="0.01" max="99999999.99"'))}
  <div class="actions"><button class="btn gold" value="published">${t.status==='published'?'Save changes':'Publish tournament'}</button><button class="btn" value="draft">Save as draft</button></div></form>`
  const form=$('form'),fee=form.elements.registration_fee
  function fees(){fee.disabled=form.feeType.value==='Free';fee.parentElement.hidden=fee.disabled}
@@ -114,8 +123,9 @@ async function host(){
  for(const key of ['registration_start','registration_deadline'])data[key]=new Date(data[key]).toISOString()
  if(data.start_date>data.end_date||data.registration_start>=data.registration_deadline||data.registration_deadline.slice(0,10)>data.start_date)throw Error('Check your tournament dates and registration window.')
  if(!/^https:\/\/((www\.|maps\.)?google\.com\/maps|maps\.google\.com\/|maps\.app\.goo\.gl\/|goo\.gl\/maps\/)/.test(data.maps_link))throw Error('Enter a Google Maps URL.')
+ if(+data.min_players>+data.players_per_team)throw Error('Minimum players cannot exceed maximum.')
  if(poster.size&&!uploaded)uploaded=(await api('/poster','POST',poster)).key
- Object.assign(data,{registration_fee:+data.registration_fee||0,players_per_team:+data.players_per_team,maximum_teams:+data.maximum_teams,poster_url:uploaded||t.poster_url,status:btn.value,closed:t.closed||false})
+ Object.assign(data,{registration_fee:+data.registration_fee||0,min_players:+data.min_players,players_per_team:+data.players_per_team,maximum_teams:+data.maximum_teams,poster_url:uploaded||t.poster_url,status:btn.value,closed:t.closed||false})
  const saved=await api(id?path:'/tournaments',id?'PUT':'POST',data)
  go(details(saved),btn.value==='draft'?'Draft saved.':'Tournament saved and published.')
  })
@@ -123,25 +133,140 @@ async function host(){
 async function detail(){
  const t=await api(path),mine=t.host_user_id===user.id
  main.innerHTML=`<section class="detail"><article>${poster(t)}<h1>${esc(t.tournament_name)}</h1><p class="summary">${esc(t.description)}</p></article><article class="panel"><h2>Tournament details</h2>${facts(t)}<a href="${esc(t.maps_link)}" rel="noopener noreferrer" target="_blank">${icon('geo-alt')} Open Google Maps</a><div class="actions">${status(t)==='Open'?link('register-team.html?id='+id,'Join tournament',true):'Registration '+status(t).toLowerCase()}${mine?link('#manage','Manage'):''}</div></article></section>`
+ const [cards,personal]=await Promise.all([api(path+'/cards'),entries()])
+ showCards(t,cards,personal[t.id])
  if(!mine)return
  const teams=await api(path+'/registrations')
- main.insertAdjacentHTML('beforeend',`<section class="panel mt-4" id="manage"><div class="tag">Host controls</div><h2 class="mt-2">Manage tournament</h2><div class="actions">${link('host-tournament.html?id='+id,'Edit tournament')}<button class="btn" id="publish">${t.status==='draft'?'Publish':'Unpublish'}</button><button class="btn" id="closeReg" ${t.closed&&(Date.parse(t.registration_deadline)<=Date.now()||t.registered>=t.maximum_teams)?'disabled':''}>${t.closed?'Reopen':'Close'} registration</button>${t.status==='draft'&&!t.registered?'<button id="remove" class="btn danger">Delete draft</button>':''}</div><h2 class="mt-5">Registered teams (${teams.length})</h2>${teams.map(x=>`<details><summary>${esc(x.team_name)} · ${esc(x.registration_status)}</summary><p class="mt-3">Captain · ${esc(x.captain_name)} · ${esc(x.captain_email)} · ${esc(x.captain_phone)}</p><ol>${x.team_players.map(p=>`<li>${esc(p.full_name)}, age ${p.age} · ${esc(p.email)} · ${esc(p.phone)}</li>`).join('')}</ol></details>`).join('')||'<p>No registrations yet.</p>'}</section>`)
+ main.insertAdjacentHTML('beforeend',`<section class="panel mt-4" id="manage"><div class="tag">Host controls</div><h2 class="mt-2">Manage tournament</h2><div class="actions">${link('host-tournament.html?id='+id,'Edit tournament')}<button class="btn" id="publish">${t.status==='draft'?'Publish':'Unpublish'}</button><button class="btn" id="closeReg" ${t.closed&&(Date.parse(t.registration_deadline)<=Date.now()||t.registered>=t.maximum_teams)?'disabled':''}>${t.closed?'Reopen':'Close'} registration</button><button id="remove" class="btn danger">Delete tournament</button></div><h2 class="mt-5">Registered teams (${teams.length})</h2>${teams.map(x=>`<details><summary>${esc(x.team_name)} · ${esc(x.registration_status)}</summary><p class="mt-3">Captain · ${esc(x.captain_name)} · ${esc(x.captain_email)} · ${esc(x.captain_phone)}</p><ol>${x.team_players.map(p=>`<li>${esc(p.full_name)}${p.is_captain?' (Captain)':''}, age ${ageOf(p.dob)} · ${esc(p.player_id)} · ${esc(p.email)} · ${esc(p.phone)}</li>`).join('')}</ol></details>`).join('')||'<p>No registrations yet.</p>'}</section>`)
  const patch=data=>api(path,'PATCH',data).then(()=>location.reload()).catch(e=>notice(e.message))
  $('#publish').onclick=()=>patch({status:t.status==='draft'?'published':'draft'})
  $('#closeReg').onclick=()=>patch({closed:!t.closed})
- if($('#remove'))$('#remove').onclick=()=>{if(confirm('Permanently delete this empty draft and its poster?'))api(path,'DELETE').then(()=>go('my-tournaments.html','Draft deleted.')).catch(e=>notice(e.message))}
+ $('#remove').onclick=()=>{
+  const dialog=document.createElement('dialog')
+  dialog.className='panel deletion'
+  dialog.innerHTML=`<form><h2>Delete tournament?</h2><p>Deleting <strong>${esc(t.tournament_name)}</strong> permanently removes its poster, ${t.registered} registered teams, all player records and online ID cards. Downloaded copies will remain. This cannot be undone.</p><label>Type the tournament name to confirm<input name="confirmation" autocomplete="off" required></label><div class="actions"><button type="button" class="btn">Cancel</button><button class="btn btn-danger" disabled>Delete permanently</button></div><p role="alert" class="danger mt-3"></p></form>`
+  main.append(dialog)
+  const input=dialog.querySelector('input'),del=dialog.querySelector('.btn-danger')
+  dialog.onclose=()=>dialog.remove()
+  dialog.querySelector('[type=button]').onclick=()=>dialog.close()
+  input.oninput=()=>del.disabled=input.value!==t.tournament_name
+  dialog.querySelector('form').onsubmit=async e=>{
+   e.preventDefault()
+   if(input.value!==t.tournament_name)return
+   del.disabled=true
+   try{
+    const result=await api(path,'DELETE',{confirmation:input.value,version_at:t.updated_at})
+    go('my-tournaments.html',result.posterRemoved?'Tournament deleted.':'Tournament deleted. Poster cleanup failed.')
+   }catch(error){dialog.querySelector('[role=alert]').textContent=error.message;del.disabled=false}
+  }
+  dialog.showModal()
+ }
  if(location.hash==='#manage')$('#manage').scrollIntoView()
+}
+function ageOf(dob){
+ if(!dob)return ''
+ const today=new Date().toISOString().slice(0,10)
+ return Number(today.slice(0,4))-Number(dob.slice(0,4))-Number(today.slice(5)<dob.slice(5))
+}
+function range(t){return t.min_players===t.players_per_team?String(t.min_players):t.min_players+'–'+t.players_per_team}
+function paintCard(canvas,t,p){
+ canvas.width=1200;canvas.height=752
+ const c=canvas.getContext('2d'),gold='#f7cb72',white='#f7f8ff',muted='#b3bed6'
+ const grad=c.createLinearGradient(0,0,1200,752)
+ grad.addColorStop(0,'#202d49');grad.addColorStop(.6,'#0b1020');grad.addColorStop(1,'#182238')
+ c.fillStyle=grad;c.fillRect(0,0,1200,752)
+ function line(x,y,w,h,color){c.fillStyle=color;c.fillRect(x,y,w,h)}
+ function label(txt,x,y,size,width,color=white,weight=700){
+  c.fillStyle=color;c.font=weight+' '+size+'px "Segoe UI",Arial,sans-serif'
+  c.fillText(String(txt),x,y,width)
+ }
+ c.save();c.translate(980,330);c.rotate(-.32)
+ for(let r=165;r<800;r+=27){c.beginPath();c.ellipse(0,0,r*.72,r,0,0,Math.PI*2);c.strokeStyle='#f6c66318';c.lineWidth=2;c.stroke()}
+ c.restore()
+ line(0,0,1200,10,gold);line(60,154,1080,2,'#ffffff33')
+ c.fillStyle=gold;c.fill(new Path2D('M94 44 L128 111 H109 L94 80 L79 111 H60 Z M94 92 L104 114 H84 Z'))
+ label('ARENA OS',150,86,42,325);label('BY FINVISEAI',152,115,18,300,gold)
+ label('P L A Y E R   /   I D',887,92,25,265,gold)
+ label(t.tournament_name,60,233,45,1060,gold)
+ label(t.sport+'   /   '+date(t.start_date)+' – '+date(t.end_date),62,282,27,1050,muted,500)
+ const initials=p.full_name.trim().split(/\s+/).slice(0,2).map(n=>Array.from(n)[0]).join('').toUpperCase()
+ c.beginPath();c.arc(981,439,112,0,Math.PI*2);c.fillStyle='#0e162a';c.fill();c.lineWidth=4;c.strokeStyle=gold;c.stroke()
+ c.textAlign='center';label(initials,981,464,76,170,gold);c.textAlign='left'
+ label(p.is_captain?'TEAM CAPTAIN':'PLAYER',60,375,23,720,muted)
+ label(p.full_name,57,451,63,760)
+ label(p.team_name,60,522,38,760,gold,600)
+ line(0,594,1200,158,'#080e1b');line(60,594,1080,2,'#f6c66360')
+ label('TOURNAMENT PLAYER ID',60,646,21,640,muted)
+ label(p.player_id,58,707,44,650,white)
+ label('ArenaOS by FinviseAI',817,685,30,330,gold)
+}
+function showCards(t,cards,own){
+ cards.sort((a,b)=>Number(b.player_id===own)-Number(a.player_id===own))
+ if(!cards.length)return
+ const box=document.createElement('section');box.id='cards';box.className='mt-4'
+ box.innerHTML='<div class="tag">Arena OS · Registration confirmed</div><h2 class="mt-2">Player ID cards</h2><p>Download a PNG for each player. Share cards only with the people they belong to.</p><div class="grid"></div>'
+ const grid=box.querySelector('.grid')
+ for(const p of cards){
+  const item=document.createElement('article');item.className='pass'
+  item.innerHTML=`<canvas aria-label="${esc(p.full_name)} · ${esc(p.player_id)}"></canvas><div class="actions mt-2"><span>${p.player_id===own?'<b class="d-block">Your player ID</b>':''}${esc(p.full_name)}<small class="d-block">${esc(p.player_id)}</small></span><button class="btn mini gold">${icon('download')} Download ID</button></div>`
+  const canvas=item.querySelector('canvas')
+  const draw=()=>{if(!canvas.dataset.ready){paintCard(canvas,t,p);canvas.dataset.ready='1'}}
+  const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){draw();observer.disconnect()}},{rootMargin:'300px'})
+  observer.observe(canvas)
+  item.querySelector('button').onclick=()=>{
+   draw()
+   canvas.toBlob(blob=>{
+    if(!blob)return notice('Could not create the card. Try again.')
+    const a=document.createElement('a')
+    a.href=URL.createObjectURL(blob);a.download=p.player_id+'.png'
+    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+   },'image/png')
+  }
+  grid.append(item)
+ }
+ main.append(box)
+ if(location.hash==='#cards')box.scrollIntoView()
 }
 async function register(){
  const t=await api(path)
  if(status(t)!=='Open')throw Error('Registration unavailable.')
- const phone='pattern="[+]?[0-9]{7,15}" placeholder="+919876543210"'
- main.innerHTML=`<form><span class="tag">Join tournament</span><h1>${esc(t.tournament_name)}</h1><p>Enter exactly ${t.players_per_team} players with distinct email addresses. If the captain plays, include them in the roster.</p><section class="panel fields">${field('team_name','Team name','text','','minlength="2" maxlength="100"')+field('captain_name','Captain’s full name','text',user.full_name,'minlength="2" maxlength="100"')+field('captain_email','Captain’s email','email',user.email)+field('captain_phone','Captain’s phone','tel','',phone)}</section>${Array.from({length:t.players_per_team},(_,i)=>`<section class="panel"><h2>Player ${i+1} of ${t.players_per_team}</h2><div class="fields">${field('n'+i,'Full name','text','','minlength="2" maxlength="100"')+field('e'+i,'Email','email')+field('p'+i,'Phone','tel','',phone)+field('a'+i,'Age','number','','min="1" max="120"')}</div></section>`).join('')}<button class="btn gold">Register team</button></form>`
+ main.innerHTML=`<form><span class="tag">Join tournament</span><h1>${esc(t.tournament_name)}</h1><p>Enter ${range(t)} players including the captain. Use a different email for each player. Players can access their ID with that verified email.</p><section class="panel">${field('team_name','Team name','text','','minlength="2" maxlength="100"')}</section><div class="intro"><h2>Team roster</h2><strong id="count" aria-live="polite"></strong></div><div id="roster"></div><div class="actions"><button type="button" class="btn" id="add">${icon('plus-lg')} Add player</button><button class="btn gold">Register team</button></div></form>`
+ const roster=$('#roster'),add=$('#add')
+ let next=0
+ function update(){
+  const count=roster.children.length
+  $('#count').textContent=count+' / '+t.players_per_team+' players'
+  add.hidden=count>=t.players_per_team
+  Array.from(roster.children).forEach((row,i)=>{
+   row.querySelector('h2').textContent=i?'Player '+(i+1):'Player 1 · Captain'
+   row.querySelector('button').hidden=!i||count<=t.min_players
+  })
+ }
+ function append(){
+  if(roster.children.length>=t.players_per_team)return
+  const i=next++,row=document.createElement('section')
+  row.className='panel';row.dataset.key=i
+  row.innerHTML=`<div class="intro rosterhead"><h2></h2><button type="button" class="btn mini danger">Remove</button></div><div class="fields">${field('n'+i,'Full name','text',i?'':user.full_name,'minlength="2" maxlength="100"')+field('e'+i,'Email','email',i?'':user.email)+field('p'+i,'Phone','tel','','pattern="[+]?[0-9]{7,15}" placeholder="+919876543210"')+field('d'+i,'Date of birth','date','','max="'+new Date().toISOString().slice(0,10)+'"')}<output class="wide muted" aria-live="polite">Age calculated from date of birth</output></div>`
+  const dob=row.querySelector('[type=date]')
+  dob.oninput=()=>{
+   const age=ageOf(dob.value),ok=age>=1&&age<=120
+   dob.setCustomValidity(!dob.value||ok?'':'Enter a valid birth date for age 1–120.')
+   row.querySelector('output').textContent=ok?'Age · '+age+' years':'Check date of birth'
+  }
+  row.querySelector('button').onclick=()=>{if(i&&roster.children.length>t.min_players){row.remove();update()}}
+  roster.append(row)
+ }
+ for(let n=0;n<t.min_players;n++)append()
+ update()
+ add.onclick=()=>{append();update();roster.lastElementChild.querySelector('input').focus()}
  submit(async d=>{
- const {team_name,captain_name,captain_email,captain_phone}=d
- const players=Array.from({length:t.players_per_team},(_,i)=>({full_name:d['n'+i],email:d['e'+i],phone:d['p'+i],age:+d['a'+i]}))
- await api(path+'/register','POST',{team_name,captain_name,captain_email,captain_phone,players})
- go(details(t),'Registration confirmed for '+team_name+'!')
+  const players=Array.from(roster.children,row=>{
+   const i=row.dataset.key
+   return {full_name:d['n'+i],email:d['e'+i],phone:d['p'+i],dob:d['d'+i]}
+  })
+  if(new Set(players.map(p=>p.email.trim().toLowerCase())).size!==players.length)throw Error('Enter a unique email for each player.')
+  await api(path+'/register','POST',{team_name:d.team_name,players})
+  go(details(t)+'#cards','Registration confirmed for '+d.team_name+'!')
  })
 }
 async function start(){

@@ -14,7 +14,7 @@ app.use('/api',api)
 function fail(status,message){throw Object.assign(new Error(message),{http:status})}
 function read({data,error}){
  if(error){
-  if(error.code==='23505')fail(409,'Team name or player email already registered.')
+  if(error.code==='23505')fail(409,'This team name or player email is already registered in this tournament.')
   if(error.code==='P0001')fail(409,error.message)
   if(error.code==='42501')fail(403,'Access denied.')
   if(error.code==='23514')fail(422,'Check the dates, roster and capacity.')
@@ -86,13 +86,15 @@ api.post('/tournaments',save)
 api.put(route,owner,save)
 api.patch(route,owner,save)
 api.delete(route,owner,async(q,s)=>{
- const row=read(await q.db.from('tournaments').delete().eq('id',q.t.id).eq('status','draft').eq('registered',0).select().maybeSingle())
- if(!row)fail(409,'Only empty drafts can be deleted.')
- await q.bucket.remove([row.poster_url]);s.json({ok:true})
+ const input=v.deletion.parse(q.body)
+ const poster=read(await q.db.rpc('delete_event',{event_id:q.t.id,...input}))
+ const {error}=await q.bucket.remove([poster])
+ s.json({ok:true,posterRemoved:!error})
 })
+api.get(route+'/cards',async(q,s)=>s.json(read(await q.db.rpc('player_cards',{event_id:q.t.id}))))
 api.post(route+'/register',async(q,s)=>{
  const entry=v.team.parse(q.body)
- if(entry.players.length!==q.t.players_per_team)fail(422,'Enter exactly '+q.t.players_per_team+' players.')
+ if(entry.players.length<q.t.min_players||entry.players.length>q.t.players_per_team)fail(422,'Enter '+q.t.min_players+' to '+q.t.players_per_team+' players.')
  s.status(201).json({id:read(await q.db.rpc('register_team',{event_id:q.t.id,entry}))})
 })
 api.get(route+'/registrations',owner,async(q,s)=>{

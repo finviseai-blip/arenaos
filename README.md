@@ -1,6 +1,6 @@
 # Arena OS by FinviseAI
 
-Host a tournament, join with an exact roster, browse published tournaments with entries, and manage hosted tournaments.
+Host a tournament, join with a roster within the host’s limits, browse published tournaments with entries, and manage hosted tournaments. Players can download their tournament ID from All Registered Tournaments → My registered tournaments.
 
 Node 24 serves Bootstrap 5 pages and the Express API from one origin. Supabase provides Auth, PostgreSQL and private poster storage. Fees are informational in INR.
 
