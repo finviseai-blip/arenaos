@@ -42,7 +42,7 @@ async function run(){
  else{await h.press('#findMember','ArrowDown');await h.press('#findMember','Enter')}
  assert(await h.isHidden('#found'))
  assert.equal(await h.locator('#memberRows input').count(),(i+1)*2)
- await h.fill('[aria-label="Fee '+(i+1)+'"]',i?'500':'1250')
+ await h.fill('[aria-label="Fee '+(i+1)+'"]',i?'500':'0')
  }
  await h.click('form button.gold')
  await h.click('[data-review="0"]')

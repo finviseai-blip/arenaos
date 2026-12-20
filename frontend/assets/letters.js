@@ -110,12 +110,14 @@ async function letterDialog(f,m,canAnswer=false,image=null){
  ${canAnswer&&m.status==='Pending'&&!expired?`<form class="accept-form" hidden><h2>Confirm participation</h2>
  <p>Share your email and phone with this host to accept.</p>
  <div class="fields">${field('mail','Email','email','','maxlength="254" autocomplete="email"')}${field('mobile','Phone number','tel','','maxlength="24" autocomplete="tel"')}</div>
- <button class="btn gold mt-3">Confirm acceptance</button> ${letterAction('cancelAccept','Cancel')}</form>`:''}
+ <button class="btn gold mt-3">${+m.fee>0?'Continue to Razorpay · '+money(m.fee):'Confirm acceptance'}</button> ${letterAction('cancelAccept','Cancel')}</form>`:''}
  ${!canAnswer&&!image&&m.id?`<div class="actions">${!m.ever_accepted&&m.status!=='Accepted'?letterAction('removeRecipient','Remove player'):''}${letterAction('deleteList','Delete entire list')}</div>`:''}
+ <section class="checkout" hidden aria-live="polite"></section>
  <canvas class="paper" aria-label="Selection letter for ${esc(m.player)}"></canvas></div>
  <div class="letter-bar">${letterAction('downloadLetter',icon('download')+' PNG')}${canAnswer&&m.status==='Pending'?(expired?'<span>Deadline passed</span>':letterAction('rejectLetter','Reject')+letterAction('acceptLetter','Accept',true)):''}<span role="alert"></span></div>`
  document.body.append(dialog)
- dialog.onclose=()=>dialog.remove()
+ let poll,busy=false
+ dialog.onclose=()=>{clearTimeout(poll);dialog.remove()}
  const canvas=dialog.querySelector('canvas')
  letterImage(canvas,f,m,img)
  dialog.querySelector('#dismiss').onclick=()=>dialog.close()
@@ -129,7 +131,8 @@ async function letterDialog(f,m,canAnswer=false,image=null){
     dialog.querySelector('[role=alert]').textContent='Enter a valid email and 7–15 phone digits.'
     return
    }
-   answer('Accepted',{mail,mobile})
+   if(+m.fee>0)payment('start',{mail,mobile})
+   else answer('Accepted',{mail,mobile})
   }
   contact.querySelector('#cancelAccept').onclick=()=>{
    contact.hidden=true
@@ -137,8 +140,59 @@ async function letterDialog(f,m,canAnswer=false,image=null){
    dialog.querySelector('[role=alert]').textContent=''
   }
  }
+ const panel=dialog.querySelector('.checkout')
+ const alert=dialog.querySelector('[role=alert]')
+ async function payment(action,details={}){
+  if(busy||!dialog.open)return
+  busy=true;clearTimeout(poll)
+  const buttons=dialog.querySelectorAll('button:not(#dismiss):not(#downloadLetter)')
+  buttons.forEach(b=>b.disabled=true)
+  try{
+   const result=await api('/selection/payment/'+m.id,'POST',{expected:m.version,action,...details})
+   if(!dialog.open)return
+   alert.textContent=''
+   if(result.state==='paid'){
+    dialog.close();await inbox();notice('Payment verified. Your selection is accepted.');return
+   }
+   if(result.state==='active'){
+    if(!panel.querySelector('img')){
+     contact.hidden=true
+     dialog.querySelector('#acceptLetter').hidden=true
+     dialog.querySelector('#rejectLetter').hidden=true
+     panel.hidden=false
+     panel.innerHTML=`<h2>Pay ${money(m.fee)} via Razorpay</h2>
+     <p>All hosts collect through the Arena OS Razorpay account. Scan with your phone camera or open checkout below. Your selection stays pending until payment is verified.</p>
+     <img alt="QR code for Razorpay checkout">
+     <div class="actions"><a class="btn gold" target="_blank" rel="noopener noreferrer">Open or retry Razorpay</a>
+     ${letterAction('checkPay','Check payment')}${letterAction('cancelPay','Cancel checkout')}</div>
+     <p>Payment failed? Retry with the same link. If money was debited, check the status before paying again.</p>
+     <small>Waiting for confirmation…</small>`
+     panel.querySelector('img').src=result.qr
+     panel.querySelector('a').href=result.url
+     panel.querySelector('#checkPay').onclick=()=>payment('check')
+     panel.querySelector('#cancelPay').onclick=()=>{if(confirm('Cancel this payment link? Only cancel if you have not paid.'))payment('cancel')}
+     panel.scrollIntoView({block:'center'})
+    }
+    panel.querySelector('small').textContent='Waiting for confirmation · '+new Date().toLocaleTimeString()
+    poll=setTimeout(()=>payment('check'),8000)
+   }else if(result.state==='closed'||(action==='check'&&result.state==='none')){
+    panel.replaceChildren();panel.hidden=true
+    dialog.querySelector('#rejectLetter').hidden=false
+    contact.hidden=false
+    contact.querySelector('button.gold').textContent='Retry payment'
+    alert.textContent='Checkout closed. You can retry payment.'
+    contact.scrollIntoView({block:'center'})
+   }else if(result.state==='unavailable'){
+    alert.textContent='Razorpay is not active yet. This paid letter will stay pending.'
+   }
+  }catch(err){
+   alert.textContent=err.message
+   if(action==='start')contact.querySelector('button.gold').textContent='Retry payment'
+   if(action==='check')poll=setTimeout(()=>payment('check'),15000)
+  }finally{busy=false;buttons.forEach(b=>b.disabled=false)}
+ }
  async function withdraw(whole){
-  if(!confirm(whole?'Permanently delete the entire list for '+f.tournament+' (Ref. '+f.reference+')? All '+f.total+' letters, including accepted letters, and their responses and contact details will be deleted from Arena OS and every recipient’s inbox. This cannot be undone.':'Remove '+m.player+' and delete their letter? This cannot be undone.'))return
+  if(!confirm(whole?'Permanently delete the entire list for '+f.tournament+' (Ref. '+f.reference+')? All '+f.total+' letters, including accepted letters, and their responses and contact details will be deleted from Arena OS and every recipient’s inbox. This does not refund payments. This cannot be undone.':'Remove '+m.player+' and delete their letter? This cannot be undone.'))return
   try{
    await api('/selection/letters/'+m.id,'DELETE',{whole,expected:f.revision})
    dialog.close();location.replace('host-selection.html')
@@ -162,6 +216,7 @@ async function letterDialog(f,m,canAnswer=false,image=null){
   dialog.querySelector('#rejectLetter').onclick=()=>answer('Rejected')
  }
  dialog.showModal()
+ if(contact&&+m.fee>0)payment('resume')
  }catch(e){notice(e.message)}
 }
 let inboxItems=[],inboxSerial=0,inboxTimer
@@ -178,7 +233,11 @@ async function inbox(background=false){
  const search=$('#findLetter')?.value,filter=$('#replyFilter')?.value
  inboxItems=items
  for(const dialog of document.querySelectorAll('dialog[data-received]')){
-  if(!items.some(m=>m.id===dialog.dataset.received&&String(m.version)===dialog.dataset.version))dialog.close()
+  const current=items.find(m=>m.id===dialog.dataset.received&&String(m.version)===dialog.dataset.version)
+  if(!current||current.status!=='Pending'&&dialog.querySelector('.accept-form')){
+   dialog.close()
+   if(current?.status==='Accepted')notice('Selection accepted.')
+  }
  }
  main.innerHTML=`<a class="back" href="dashboard.html">← Dashboard</a><span class="tag">Player inbox</span><div class="intro"><h1>Selection Letters (${items.length})</h1></div>
  <p>${items.filter(l=>l.status==='Pending'&&l.batch.deadline>=letterDate()).length} awaiting your response · Deadlines end at midnight in India.</p>
@@ -309,7 +368,7 @@ async function composeLetter(existing){
   $('#previous').onclick=detailsStep;$('#next').onclick=memberStep
  }
  function memberStep(){
-  step(3).innerHTML=`<section class="panel"><label for="findMember">Find a member</label><div class="member-picker"><input id="findMember" role="combobox" aria-controls="found" aria-expanded="false" aria-autocomplete="list" autocomplete="off" type="search" placeholder="Name, full email or user ID" maxlength="254">${icon('chevron-down')}<div id="found" hidden role="listbox" aria-label="Matching members"></div></div><small>Type at least two characters. Players provide their contact details when accepting.</small></section>
+  step(3).innerHTML=`<section class="panel"><label for="findMember">Find a member</label><div class="member-picker"><input id="findMember" role="combobox" aria-controls="found" aria-expanded="false" aria-autocomplete="list" autocomplete="off" type="search" placeholder="Name, full email or user ID" maxlength="254">${icon('chevron-down')}<div id="found" hidden role="listbox" aria-label="Matching members"></div></div><small>Type at least two characters. Players provide their contact details when accepting. Paid fees go to the Arena OS Razorpay account.</small></section>
   <form class="member-form"><h2 class="mt-4" id="total"></h2><div id="memberRows"></div><div class="actions">${letterAction('previous','Previous')}<button class="btn gold">Next · Review</button></div></form>`
   const search=$('#findMember'),found=$('#found'),table=$('#memberRows')
   function update(){
