@@ -98,7 +98,25 @@ async function run(){
  await h.waitForSelector('dialog canvas')
  assert.equal(await h.locator('#removeRecipient').count(),0)
  assert((await h.innerText('#currentContact')).includes('919999999444'))
- assert.equal(await h.evaluate(async id=>{const f=await api('/selection/hosted/'+id);try{await api('/selection/letters/'+f.letters.find(l=>l.status==='Accepted').id,'DELETE',{expected:f.revision,whole:true});return true}catch{return false}},batchId),false)
+ assert.equal(await h.evaluate(async id=>{const f=await api('/selection/hosted/'+id);try{await api('/selection/letters/'+f.letters.find(l=>l.status==='Accepted').id,'DELETE',{expected:f.revision,whole:false});return true}catch{return false}},batchId),false)
+ assert(await h.isVisible('#deleteList'))
+ if(process.env.CHECK_LIST_DELETE){
+  assert.equal(await a.evaluate(async id=>{try{await api('/selection/letters/'+id,'DELETE',{expected:1,whole:true});return true}catch{return false}},al.id),false)
+  await a.click('tbody tr td:first-child')
+  await a.waitForSelector('dialog canvas')
+  h.once('dialog',d=>d.accept())
+  await h.click('#deleteList')
+  await h.waitForSelector('dialog',{state:'detached'})
+  await h.waitForSelector('#reloadList')
+  for(const p of [a,b]){
+   await p.waitForSelector('tbody tr',{state:'detached',timeout:35000})
+   assert.equal(await p.locator('dialog[open]').count(),0)
+   assert.equal(await p.evaluate(async()=> (await api('/selection/inbox')).length),0)
+  }
+  assert.equal(await h.evaluate(async()=> (await api('/selection/hosted')).length),0)
+  console.log('Full deletion including accepted player, open dialog and inbox sync passed')
+  return
+ }
  await h.click('#dismiss')
  await h.click('a[href*="edit=1"]')
  await h.click('form button.gold')

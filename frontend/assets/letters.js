@@ -98,6 +98,11 @@ async function letterDialog(f,m,canAnswer=false,image=null){
  const img=image||await loadArt(f)
  const dialog=document.createElement('dialog')
  dialog.className='letter-modal'
+ if(canAnswer){
+  if(!inboxItems.some(item=>item.id===m.id&&item.version===m.version))return
+  dialog.dataset.received=m.id
+  dialog.dataset.version=m.version
+ }
  const expired=f.deadline<letterDate()
  dialog.innerHTML=`<div class="letter-bar"><strong>${esc(m.player)}</strong>${m.status?letterStatus(m):''}${letterAction('dismiss','Close')}</div>
  <div class="letter-info"><p>${esc(f.team)} · ${esc(f.tournament)} · ${money(m.fee)}</p><small><span id="currentContact">${esc(m.contact_email||'')} ${esc(m.mobile||'')}</span> · Deadline ${letterDay(f.deadline)} IST</small>
@@ -106,7 +111,7 @@ async function letterDialog(f,m,canAnswer=false,image=null){
  <p>Share your email and phone with this host to accept.</p>
  <div class="fields">${field('mail','Email','email','','maxlength="254" autocomplete="email"')}${field('mobile','Phone number','tel','','maxlength="24" autocomplete="tel"')}</div>
  <button class="btn gold mt-3">Confirm acceptance</button> ${letterAction('cancelAccept','Cancel')}</form>`:''}
- ${!canAnswer&&!image&&m.id&&!m.ever_accepted&&m.status!=='Accepted'?`<div class="actions">${letterAction('removeRecipient','Remove player')}${f.allowDelete?letterAction('deleteList','Delete entire list'):''}</div>`:''}
+ ${!canAnswer&&!image&&m.id?`<div class="actions">${!m.ever_accepted&&m.status!=='Accepted'?letterAction('removeRecipient','Remove player'):''}${letterAction('deleteList','Delete entire list')}</div>`:''}
  <canvas class="paper" aria-label="Selection letter for ${esc(m.player)}"></canvas></div>
  <div class="letter-bar">${letterAction('downloadLetter',icon('download')+' PNG')}${canAnswer&&m.status==='Pending'?(expired?'<span>Deadline passed</span>':letterAction('rejectLetter','Reject')+letterAction('acceptLetter','Accept',true)):''}<span role="alert"></span></div>`
  document.body.append(dialog)
@@ -133,7 +138,7 @@ async function letterDialog(f,m,canAnswer=false,image=null){
   }
  }
  async function withdraw(whole){
-  if(!confirm(whole?'Delete the entire list for '+f.tournament+' and all its letters? This cannot be undone.':'Remove '+m.player+' and delete their letter? This cannot be undone.'))return
+  if(!confirm(whole?'Permanently delete the entire list for '+f.tournament+' (Ref. '+f.reference+')? All '+f.total+' letters, including accepted letters, and their responses and contact details will be deleted from Arena OS and every recipient’s inbox. This cannot be undone.':'Remove '+m.player+' and delete their letter? This cannot be undone.'))return
   try{
    await api('/selection/letters/'+m.id,'DELETE',{whole,expected:f.revision})
    dialog.close();location.replace('host-selection.html')
@@ -159,13 +164,32 @@ async function letterDialog(f,m,canAnswer=false,image=null){
  dialog.showModal()
  }catch(e){notice(e.message)}
 }
-async function inbox(){
+let inboxItems=[],inboxSerial=0,inboxTimer
+async function inbox(background=false){
+ const serial=++inboxSerial
  const items=await api('/selection/inbox')
+ if(serial!==inboxSerial)return
+ if(!inboxTimer){
+  const sync=()=>{if(!document.hidden)inbox(true).catch(()=>{})}
+  inboxTimer=setInterval(sync,12000)
+  document.addEventListener('visibilitychange',sync)
+ }
+ if(background&&JSON.stringify(items)===JSON.stringify(inboxItems))return
+ const search=$('#findLetter')?.value,filter=$('#replyFilter')?.value
+ inboxItems=items
+ for(const dialog of document.querySelectorAll('dialog[data-received]')){
+  if(!items.some(m=>m.id===dialog.dataset.received&&String(m.version)===dialog.dataset.version))dialog.close()
+ }
  main.innerHTML=`<a class="back" href="dashboard.html">← Dashboard</a><span class="tag">Player inbox</span><div class="intro"><h1>Selection Letters (${items.length})</h1></div>
  <p>${items.filter(l=>l.status==='Pending'&&l.batch.deadline>=letterDate()).length} awaiting your response · Deadlines end at midnight in India.</p>
  ${letterRegister(items,false)}
  `
  bindRegister(items,false)
+ if($('#findLetter')&&(search||filter)){
+  $('#findLetter').value=search||''
+  $('#replyFilter').value=filter||''
+  $('#findLetter').oninput()
+ }
  refreshLetterCount()
 }
 function recipientTable(rows,editable=false,host=false){
@@ -221,7 +245,7 @@ async function selectionPage(){
  if(params.has('new'))return composeLetter()
  if(id&&params.has('edit'))return composeLetter(await api('/selection/hosted/'+encodeURIComponent(id)))
  const groups=await api('/selection/hosted')
- const rows=groups.flatMap(({letters,...batch})=>letters.map(m=>({...m,batch:{...batch,allowDelete:!letters.some(l=>l.ever_accepted||l.status==='Accepted')}})))
+ const rows=groups.flatMap(({letters,...batch})=>letters.map(m=>({...m,batch:{...batch,total:letters.length}})))
  main.innerHTML=`<div class="intro"><h1>Host Selection Letter</h1>${link('host-selection.html?new=1','+ Create selection list',true)}</div>
  <div class="letter-row"><h2 class="m-0">Sent letters (${rows.length})</h2>${letterAction('reloadList',icon('arrow-clockwise')+' Refresh')}</div>
  ${letterRegister(rows,true)}`
