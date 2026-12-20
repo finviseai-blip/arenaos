@@ -19,9 +19,13 @@ module.exports=function selections(api,read,fail){
   s.json(read(await q.db.rpc('selection_search',{term})))
  })
  api.put('/selection/contact',async(q,s)=>{
-  const contact=z.strictObject({phone:z.union([phone,z.literal('')]),share_selection_contact:z.boolean()}).parse(q.body)
+  const contact=z.strictObject({selection_email:z.email().max(254).optional(),phone:z.union([phone,z.literal('')]),share_selection_contact:z.boolean()}).parse(q.body)
   read(await q.db.from('profiles').update(contact).eq('id',q.uid).select('id').single())
   s.json({ok:true})
+ })
+ api.put('/selection/letters/:letter/contact',rate(30),async(q,s)=>{
+  const data=z.strictObject({mail:member.shape.contact_email,mobile_number:member.shape.mobile,expected:z.number().int().positive()}).parse(q.body)
+  s.json({version:read(await q.db.rpc('correct_letter_contact',{letter_id:z.uuid().parse(q.params.letter),...data}))})
  })
  api.post('/selection/logo',rate(10),require('express').raw({type:['image/jpeg','image/png','image/webp'],limit:'5mb'}),async(q,s)=>{
   let bytes
@@ -42,7 +46,7 @@ module.exports=function selections(api,read,fail){
   s.json({id:read(result)})
  })
  api.get('/selection/count',async(q,s)=>{
-  const result=await q.db.from('selection_letters').select('id',{count:'exact',head:true}).eq('recipient',q.uid)
+  const result=await q.db.from('selection_letters').select('id,selection_batches!inner(deadline)',{count:'exact',head:true}).eq('recipient',q.uid).eq('status','Pending').gte('selection_batches.deadline',new Date(Date.now()+19800000).toISOString().slice(0,10))
   read(result);s.json({count:result.count})
  })
  async function all(query){

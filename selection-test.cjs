@@ -22,6 +22,7 @@ async function run(){
  const [h,a,b]=pages
  await a.click('.letter-links a:first-child')
  await a.click('summary')
+ assert.equal(await a.inputValue('[name=selection_email]'),users[1].email)
  await a.fill('[name=phone]','919999999999')
  await a.check('[name=share]')
  await a.click('form button')
@@ -41,9 +42,13 @@ async function run(){
  await h.click('#next')
  for(const [i,u] of users.slice(1).entries()){
  await h.fill('#findMember',u.email)
- await h.click('#found button:enabled')
+ await h.waitForSelector('#found button:enabled')
+ if(i)await h.click('#found button:enabled')
+ else{await h.press('#findMember','ArrowDown');await h.press('#findMember','Enter')}
+ assert(await h.isHidden('#found'))
  assert.equal(await h.inputValue('[aria-label="Email '+(i+1)+'"]'),u.email)
  if(!i)assert.equal(await h.inputValue('[aria-label="Mobile 1"]'),'919999999999')
+ if(!i)await h.fill('[aria-label="Mobile 1"]','919999999333')
  await h.fill('[aria-label="Fee '+(i+1)+'"]',i?'500':'1250')
  }
  await h.click('form button.gold')
@@ -73,6 +78,13 @@ async function run(){
  for(const [i,p] of [a,b].entries()){
  await p.click('[data-open]')
  await p.waitForSelector('dialog canvas')
+ if(!i){
+  await p.click('.correct-contact summary')
+  assert.equal(await p.inputValue('[name=mobile_number]'),'919999999333')
+  await p.fill('[name=mobile_number]','919999999444')
+  await p.click('.correct-contact button')
+  await p.waitForSelector('#currentContact:has-text("919999999444")')
+ }
  const downloaded=p.waitForEvent('download')
  await p.click('#downloadLetter')
  const dl=await downloaded
@@ -82,6 +94,8 @@ async function run(){
  p.once('dialog',d=>d.accept())
  await p.click(i?'#rejectLetter':'#acceptLetter')
  await p.waitForSelector(i?'.ls.Rejected':'.ls.Accepted')
+ await p.waitForSelector('.letter-count',{state:'hidden'})
+ assert.equal(await p.evaluate(async()=> (await api('/selection/count')).count),0)
  }
  console.log('Count, isolated delivery, cross-account denial, accept/reject, download passed')
  await h.reload()

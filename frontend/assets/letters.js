@@ -10,9 +10,12 @@ const letterLogos=new Map()
 function letterShortcuts(){
  return `<section class="letter-links"><a href="selection-letters.html">${icon('envelope-paper')}<div><strong>Selection Letters <span class="letter-count" hidden></span></strong><small>View invitations and respond</small></div>${icon('arrow-up-right')}</a><a href="host-selection.html">${icon('send')}<div><strong>Host Selection Letter</strong><small>Create letters and track replies</small></div>${icon('arrow-up-right')}</a></section>`
 }
+let countSerial=0
 async function refreshLetterCount(){
+ const serial=++countSerial
  try{
   const {count}=await api('/selection/count')
+  if(serial!==countSerial)return
   document.querySelectorAll('.letter-count').forEach(el=>{el.textContent=count;el.hidden=count===0})
  }catch{}
 }
@@ -89,8 +92,12 @@ async function letterDialog(f,m,canAnswer=false,image=null){
  dialog.className='letter-modal'
  const expired=f.deadline<letterDate()
  dialog.innerHTML=`<div class="letter-bar"><strong>${esc(m.player)}</strong>${m.status?letterStatus(m):''}${letterAction('dismiss','Close')}</div>
- <div class="letter-info"><p>${esc(f.team)} · ${esc(f.tournament)} · ${money(m.fee)}</p><small>${esc(m.contact_email||'')} ${esc(m.mobile||'')} · Deadline ${letterDay(f.deadline)} IST</small>
+ <div class="letter-info"><p>${esc(f.team)} · ${esc(f.tournament)} · ${money(m.fee)}</p><small><span id="currentContact">${esc(m.contact_email||'')} ${esc(m.mobile||'')}</span> · Deadline ${letterDay(f.deadline)} IST</small>
  ${canAnswer?'<p class="mt-2">Sent by an Arena OS member. Confirm the federation and any fee independently before paying.</p>':'<small class="d-block">Member ID · '+esc(m.recipient)+'</small>'}
+ ${canAnswer?`<details class="correct-contact"><summary>Edit contact for this letter</summary>
+ <form><div class="fields">${field('mail','Email','email',m.contact_email||user.selection_email||user.email,'data-optional maxlength="254"')}${field('mobile_number','Mobile','tel',m.mobile||user.phone||'','data-optional maxlength="24"')}</div>
+ <small>Saving shares these details with this host only. Your response stays the same.</small>
+ <button class="btn mini" type="submit">Save contact</button><output role="status"></output></form></details>`:''}
  <canvas class="paper" aria-label="Selection letter for ${esc(m.player)}"></canvas></div>
  <div class="letter-bar">${letterAction('downloadLetter',icon('download')+' PNG')}${canAnswer&&m.status==='Pending'?(expired?'<span>Deadline passed</span>':letterAction('rejectLetter','Reject')+letterAction('acceptLetter','Accept',true)):''}<span role="alert"></span></div>`
  document.body.append(dialog)
@@ -99,6 +106,20 @@ async function letterDialog(f,m,canAnswer=false,image=null){
  letterImage(canvas,f,m,img)
  dialog.querySelector('#dismiss').onclick=()=>dialog.close()
  dialog.querySelector('#downloadLetter').onclick=()=>saveLetter(canvas,m.player+'-'+f.reference)
+ const contact=dialog.querySelector('form')
+ if(contact)contact.onsubmit=async e=>{
+  e.preventDefault()
+  const mail=contact.elements.mail.value.trim(),mobile_number=contact.elements.mobile_number.value.trim()
+  const output=contact.querySelector('output')
+  const controls=dialog.querySelectorAll('button')
+  controls.forEach(b=>b.disabled=true)
+  try{
+   const {version}=await api('/selection/letters/'+m.id+'/contact','PUT',{mail,mobile_number,expected:m.version})
+   Object.assign(m,{version,contact_email:mail,mobile:mobile_number})
+   dialog.querySelector('#currentContact').textContent=mail+' '+mobile_number
+   output.textContent='Saved for this letter.'
+  }catch(err){output.textContent=err.message}finally{controls.forEach(b=>b.disabled=false)}
+ }
  async function answer(decision){
   if(!confirm((decision==='Accepted'?'Accept':'Reject')+' this selection for '+f.tournament+'? Your response will be shared with the host.'))return
   const buttons=dialog.querySelectorAll('#acceptLetter,#rejectLetter')
@@ -120,9 +141,9 @@ async function inbox(){
  main.innerHTML=`<a class="back" href="dashboard.html">← Dashboard</a><span class="tag">Player inbox</span><div class="intro"><h1>Selection Letters (${items.length})</h1></div>
  <p>${items.filter(l=>l.status==='Pending'&&l.batch.deadline>=letterDate()).length} awaiting your response · Deadlines end at midnight in India.</p>
  ${letterRegister(items,false)}
- <details class="panel mt-4"><summary>My selection contact details</summary><p class="mt-3">Member ID · ${esc(user.id)}</p><form>${field('phone','Mobile number','tel',user.phone||'','data-optional maxlength="24"')}<label class="share"><input type="checkbox" name="share" ${user.share_selection_contact?'checked':''}> Share my email and phone with members searching for players</label><button class="btn">Save contact preferences</button></form></details>`
+ <details class="panel mt-4"><summary>My selection contact details</summary><p class="mt-3">Member ID · ${esc(user.id)}</p><form><small>These defaults are separate from your sign-in email.</small>${field('selection_email','Contact email','email',user.selection_email||user.email,'maxlength="254"')}${field('phone','Mobile number','tel',user.phone||'','data-optional maxlength="24"')}<label class="share"><input type="checkbox" name="share" ${user.share_selection_contact?'checked':''}> Share my email and phone with members searching for players</label><button class="btn">Save contact preferences</button></form></details>`
  bindRegister(items,false)
- submit(async d=>{await api('/selection/contact','PUT',{phone:d.phone.trim(),share_selection_contact:!!d.share});user.phone=d.phone.trim();user.share_selection_contact=!!d.share;notice('Contact preferences saved.')})
+ submit(async d=>{await api('/selection/contact','PUT',{selection_email:d.selection_email.trim(),phone:d.phone.trim(),share_selection_contact:!!d.share});user.selection_email=d.selection_email.trim();user.phone=d.phone.trim();user.share_selection_contact=!!d.share;notice('Contact preferences saved.')})
  refreshLetterCount()
 }
 function recipientTable(rows,editable=false,host=false){
@@ -237,7 +258,7 @@ async function composeLetter(existing){
   $('#previous').onclick=detailsStep;$('#next').onclick=memberStep
  }
  function memberStep(){
-  step(3).innerHTML=`<section class="panel"><label>Find a member<input id="findMember" autocomplete="off" type="search" placeholder="Name, full email or user ID" maxlength="254"></label><div id="found" aria-live="polite"></div><small>Type at least two characters. Shared contact details fill automatically. Delivery follows the account ID, even if you edit an email.</small></section>
+  step(3).innerHTML=`<section class="panel"><label for="findMember">Find a member</label><div class="member-picker"><input id="findMember" role="combobox" aria-controls="found" aria-expanded="false" aria-autocomplete="list" autocomplete="off" type="search" placeholder="Name, full email or user ID" maxlength="254">${icon('chevron-down')}<div id="found" hidden role="listbox" aria-label="Matching members"></div></div><small>Type at least two characters. Shared contact details fill automatically. Delivery follows the account ID, even if you edit an email.</small></section>
   <form class="member-form"><h2 class="mt-4" id="total"></h2><div id="memberRows"></div><div class="actions">${letterAction('previous','Previous')}<button class="btn gold">Next · Review</button></div></form>`
   const search=$('#findMember'),found=$('#found'),table=$('#memberRows')
   function update(){
@@ -249,25 +270,46 @@ async function composeLetter(existing){
    const {index,key}=e.target.dataset
    if(key)rows[index][key]=e.target.value
   }
-  let timer,seq=0
+  let timer,seq=0,active=-1
+  function closeResults(){
+   seq++;clearTimeout(timer);active=-1
+   found.hidden=true;found.replaceChildren()
+   search.setAttribute('aria-expanded','false');search.removeAttribute('aria-activedescendant')
+  }
+  search.onblur=closeResults
+  found.onmousedown=e=>e.preventDefault()
+  search.onkeydown=e=>{
+   if(e.key==='Escape')return closeResults()
+   const options=[...found.querySelectorAll('button:enabled')]
+   if(!options.length)return
+   if(e.key==='Enter'){e.preventDefault();return options[Math.max(active,0)].click()}
+   if(!['ArrowDown','ArrowUp'].includes(e.key))return
+   e.preventDefault()
+   active=e.key==='ArrowDown'?(active+1)%options.length:active<=0?options.length-1:active-1
+   options.forEach((o,i)=>o.setAttribute('aria-selected',String(active===i)))
+   search.setAttribute('aria-activedescendant',options[active].id)
+   options[active].scrollIntoView({block:'nearest'})
+  }
+  search.onfocus=()=>{if(search.value.trim())search.oninput()}
   search.oninput=()=>{
-   const term=search.value.trim(),request=++seq
+   closeResults()
+   const term=search.value.trim(),request=seq
    clearTimeout(timer);found.replaceChildren()
    if(term.length<2)return
-   found.textContent='Searching…'
+   found.hidden=false;search.setAttribute('aria-expanded','true');found.textContent='Searching…'
    timer=setTimeout(async()=>{
     try{
      const people=await api('/selection/search','POST',{term})
      if(seq!==request)return
-     found.innerHTML=people.map((p,i)=>`<button type="button" data-person="${i}" ${rows.some(m=>m.recipient===p.id)?'disabled':''}><strong>${esc(p.full_name)}</strong> ${esc(p.email||'')}<small>${esc(p.id)}</small></button>`).join('')||'No matching member. Try the full email or user ID.'
+     found.innerHTML=people.map((p,i)=>`<button type="button" role="option" id="member-${i}" tabindex="-1" data-person="${i}" ${rows.some(m=>m.recipient===p.id)?'disabled':''}><strong>${esc(p.full_name)}</strong> ${esc(p.email||'')}<small>${esc(p.id)}</small></button>`).join('')||'No matching member. Try the full email or user ID.'
      found.querySelectorAll('button').forEach(b=>b.onclick=()=>{
       const p=people[b.dataset.person]
       if(rows.length>=150)return notice('This list is full.')
       if(rows.some(m=>m.recipient===p.id))return
       rows.push({recipient:p.id,player:p.full_name,contact_email:p.email||'',mobile:p.phone||'',fee:''})
-      search.value='';found.replaceChildren();update();search.focus()
+      search.value='';closeResults();update();search.focus();table.querySelector('tbody tr:last-child').scrollIntoView({block:'nearest'})
      })
-    }catch(e){found.textContent=e.message}
+    }catch(e){if(request===seq)found.textContent=e.message}
    },260)
   }
   $('#previous').onclick=previewStep
