@@ -35,22 +35,7 @@ function home(){
  ball($('canvas'))
 }
 function auth(signup){
- main.innerHTML=`<form class="panel auth"><div class="tag">ArenaOS by FinviseAI</div><h1>${signup?'Create account':'Welcome back'}</h1><button type="button" id="google" class="btn">${icon('google')} &nbsp; Continue with Google</button><p class="text-center my-3">or use email</p>${signup?field('full_name','Full name','text','','maxlength="100" autocomplete="name"'):''}${field('email','Email address','email','','autocomplete="email"')}${field('password','Password','password','','minlength="'+(signup?8:1)+'" autocomplete="'+(signup?'new':'current')+'-password"')}<button class="btn gold">${signup?'Create account':'Sign in'}</button><p class="text-center mt-3"><a href="${signup?'login':'signup'}.html">${signup?'Already registered? Sign in':'New to Arena OS? Create an account'}</a></p></form>`
- const redirectTo=location.origin+'/dashboard.html'
- $('#google').onclick=async e=>{
- const button=e.currentTarget
- button.disabled=true
- try{
-  const settings=await fetch(arena.url+'/auth/v1/settings',{headers:{apikey:arena.key},cache:'no-store'})
-  if(settings.ok && (await settings.json()).external?.google===false){
-   notice('Google sign-in is not enabled yet. Please use email or contact the host.')
-   return
-  }
-  const {error}=await db.auth.signInWithOAuth({provider:'google',options:{redirectTo}})
-  if(error)notice(error.message)
- }catch{notice('Could not reach Google sign-in. Please try again.')}
- finally{button.disabled=false}
- }
+ main.innerHTML=`<form class="panel auth"><div class="tag">ArenaOS by FinviseAI</div><h1>${signup?'Create account':'Welcome back'}</h1>${signup?field('full_name','Full name','text','','maxlength="100" autocomplete="name"'):''}${field('email','Email address','email','','autocomplete="email"')}${field('password','Password','password','','minlength="'+(signup?8:1)+'" autocomplete="'+(signup?'new':'current')+'-password"')}<button class="btn gold">${signup?'Create account':'Sign in'}</button><p class="text-center mt-3"><a href="${signup?'login':'signup'}.html">${signup?'Already registered? Sign in':'New to Arena OS? Create an account'}</a></p></form>`
  submit(async({email,password,full_name})=>{
  email=email.trim().toLowerCase()
  if(signup){
