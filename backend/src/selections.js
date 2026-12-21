@@ -6,13 +6,13 @@ const phone=z.string().trim().regex(/^[+0-9 ()-]{7,24}$/)
 const asset=z.string().regex(/^[a-f0-9-]+\/[a-f0-9-]+\.webp$/)
 const fixed=z.strictObject({
  federation:text(100),address:text(180),phone,email:z.email().max(160),
- logo:asset,signature:asset,stamp:asset,reference:text(60),
+ logo:asset,signature:asset,stamp:asset,payment_qr:asset.nullish(),reference:text(60),
  issued:z.iso.date(),deadline:z.iso.date(),tournament:text(120),team:text(100)
 }).refine(x=>x.deadline>=x.issued,'Deadline cannot precede issue date.')
 const member=z.strictObject({recipient:z.uuid(),player:text(100),fee:z.number().min(0).max(9999999999.99).multipleOf(0.01)})
 const send=z.strictObject({group_id:z.uuid(),expected:z.int().min(0),fixed,members:z.array(member).min(1).max(150)})
 const answer=z.discriminatedUnion('decision',[
- z.strictObject({expected:z.int().positive(),decision:z.literal('Accepted'),mail:z.email().max(254),mobile:z.string().regex(/^[+]?[0-9]{7,15}$/)}),
+ z.strictObject({expected:z.int().positive(),decision:z.literal('Accepted'),payer:text(100).optional(),mail:z.email().max(254),mobile:z.string().regex(/^[+]?[0-9]{7,15}$/)}),
  z.strictObject({expected:z.int().positive(),decision:z.literal('Rejected')})
 ])
 
@@ -25,7 +25,7 @@ module.exports=function selections(api,read,fail){
  api.delete('/selection/letters/:letter',rate(30),async(q,s)=>{
   const letter_id=z.uuid().parse(q.params.letter)
   const input=z.strictObject({expected:z.int().positive(),whole:z.boolean()}).parse(q.body)
-  const row=read(await q.db.from('selection_letters').select('batch:selection_batches(logo,signature,stamp)').eq('id',letter_id).eq('host_id',q.uid).maybeSingle())
+  const row=read(await q.db.from('selection_letters').select('batch:selection_batches(logo,signature,stamp,payment_qr)').eq('id',letter_id).eq('host_id',q.uid).maybeSingle())
   if(!row)fail(404,'Letter unavailable.')
   const deleted=read(await q.db.rpc('withdraw_selection',{letter_id,...input}))
   if(deleted)await q.db.storage.from('selection-logos').remove(Object.values(row.batch).filter(Boolean))
@@ -45,6 +45,7 @@ module.exports=function selections(api,read,fail){
  })
  api.post('/selection/send',rate(12),async(q,s)=>{
   const data=send.parse(q.body)
+  if(data.members.some(m=>m.fee>0)&&!data.fixed.payment_qr)fail(422,'Upload a payment QR for paid letters.')
   const result=await q.db.rpc('send_selection',data)
   if(result.error?.code==='23505')fail(409,'Already sent. Check your hosted letters.')
   s.json({id:read(result)})
@@ -68,8 +69,13 @@ module.exports=function selections(api,read,fail){
   if(!row)fail(404,'Selection list unavailable.')
   s.json(row)
  })
+ api.post('/selection/verify/:letter',rate(40),async(q,s)=>{
+  const {expected}=z.strictObject({expected:z.int().positive()}).parse(q.body)
+  const letter_id=z.uuid().parse(q.params.letter)
+  s.json({status:read(await q.db.rpc('verify_selection',{letter_id,expected}))})
+ })
  api.post('/selection/answer/:letter',async(q,s)=>{
   const data=answer.parse(q.body)
-  s.json({status:read(await q.db.rpc('answer_selection',{mail:null,mobile:null,letter_id:z.uuid().parse(q.params.letter),...data}))})
+  s.json({status:read(await q.db.rpc('answer_selection',{payer:null,mail:null,mobile:null,letter_id:z.uuid().parse(q.params.letter),...data}))})
  })
 }

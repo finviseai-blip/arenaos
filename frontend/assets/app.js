@@ -77,7 +77,7 @@ const features=[
  ['collection','View Registered Tournaments','Browse events with teams or find your registered tournaments and ID cards.','registered-tournaments','View tournaments'],
  ['clipboard-check','My Hosted Tournaments','Manage your drafts, registrations and player rosters.','my-tournaments','Manage tournaments']]
 function dashboard(){
- main.innerHTML=`<section class="profile">${/^https:\/\/[a-z0-9.-]+\.googleusercontent\.com\//i.test(user.profile_picture)?`<img src="${esc(user.profile_picture)}" alt="Profile">`:`<span class="avatar">${esc(user.full_name[0].toUpperCase())}</span>`}<div><h1>Welcome, ${esc(user.full_name)}</h1><small>${esc(user.email)}</small></div></section>${letterShortcuts()}<section class="quick-grid" aria-label="Fees and tournaments"><a href="pay-fee.html">${icon('qr-code-scan')}<strong>Pay Fee <span id="feeCount" hidden></span></strong></a>${[features[1],features[2],['person-plus','Add Player to Registered Tournament','','add-player'],features[0],features[3]].map(([i,n,d,url])=>`<a href="${url}.html">${icon(i)}<strong>${n}</strong></a>`).join('')}</section>`
+ main.innerHTML=`<section class="profile">${/^https:\/\/[a-z0-9.-]+\.googleusercontent\.com\//i.test(user.profile_picture)?`<img src="${esc(user.profile_picture)}" alt="Profile">`:`<span class="avatar">${esc(user.full_name[0].toUpperCase())}</span>`}<div><h1>Welcome, ${esc(user.full_name)}</h1><small>${esc(user.email)}</small></div></section>${letterShortcuts()}<section class="quick-grid" aria-label="Tournaments">${[features[1],features[2],['person-plus','Add Player to Registered Tournament','','add-player'],features[0],features[3]].map(([i,n,d,url])=>`<a href="${url}.html">${icon(i)}<strong>${n}</strong></a>`).join('')}</section>`
 }
 function facts(t){
  return `<div class="facts">${Object.entries({'Venue':t.location,'Host':t.host_name,'Starts':date(t.start_date),'Ends':date(t.end_date),'Registration opens':date(t.registration_start),'Deadline':date(t.registration_deadline),'Sport':t.sport,'Format':t.tournament_format,'Players incl. captain':range(t),'Teams':t.registered+' / '+t.maximum_teams,'Available slots':t.maximum_teams-t.registered,'Entry fee':+t.registration_fee?'₹'+t.registration_fee:'Free','Match timings':t.match_timings||'Not specified'}).map(([k,v])=>`<div><small>${k}</small>${esc(v)}</div>`).join('')}</div>`
@@ -357,20 +357,19 @@ async function start(){
  }
  if(session){
  nav.insertAdjacentHTML('afterbegin','<a class="letter-nav" href="selection-letters.html" aria-label="Selection letters">'+icon('envelope')+' <span class="letter-count" hidden></span></a>')
- if(page!=='dashboard')refreshDashboardCounts()
- setInterval(()=>{if(!document.hidden)refreshDashboardCounts()},45000)
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshDashboardCounts()})
+ refreshLetterCount()
+ setInterval(()=>{if(!document.hidden)refreshLetterCount()},45000)
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshLetterCount()})
  }
  if(page==='index')return home()
  if(authPage)return auth(page==='signup')
  const i=features.findIndex(x=>x[3]===page)
- if(page==='dashboard'){dashboard();refreshDashboardCounts()}
+ if(page==='dashboard')dashboard()
  else{
  if(i===0)await host()
  else if(i>0)await list(i)
  else if(page==='register-team')await register()
  else if(page==='selection-letters'||page==='host-selection')await selectionPage()
- else if(page==='pay-fee')await feePage()
  else if(page==='add-player')await addPlayer()
  else await detail()
  if(page!=='selection-letters')main.insertAdjacentHTML('afterbegin','<a class="back" href="dashboard.html">← Dashboard</a>')
@@ -430,17 +429,4 @@ function ball(canvas){
  }
  circle(R,'#ffdd8a',3)
  c.fillStyle=glow(-216,-258,175,['#fff5cb88','#ffda7900']);c.fillRect(-450,-450,900,900)
-}
-
-async function refreshDashboardCounts(){
- refreshLetterCount()
- const count=$('#feeCount')
- if(!count)return
- try{
-  const {fees}=await api('/fees')
-  const n=fees.filter(f=>f.state!=='paid').length
-  count.textContent=n
-  count.hidden=!n
-  count.setAttribute('aria-label',n+' unpaid')
- }catch{count.hidden=true}
 }

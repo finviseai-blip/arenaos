@@ -1,9 +1,9 @@
 const letterDate=()=>new Date(Date.now()+19800000).toISOString().slice(0,10)
 const money=n=>'₹'+Number(n).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})
 const letterDay=s=>new Date(s+'T12:00').toLocaleDateString('en-GB',{day:'2-digit',month:'long',year:'numeric'})
-const letterStatus=l=>'<span class="ls '+l.status+'">'+l.status+'</span>'
+const letterStatus=l=>'<span class="ls '+l.status+'">'+(l.status==='Verifying'?'Payment verification pending':l.status)+'</span>'
 const letterAction=(key,title,gold=false)=>'<button type="button" id="'+key+'" class="btn '+(gold?'gold':'')+'">'+title+'</button>'
-const letterFields=['federation','address','email','phone','logo','signature','stamp','reference','issued','deadline','team','tournament']
+const letterFields=['federation','address','email','phone','logo','signature','stamp','payment_qr','reference','issued','deadline','team','tournament']
 const memberFields=['recipient','player','fee']
 const pickLetter=(obj,fields)=>Object.fromEntries(fields.map(k=>[k,obj[k]]))
 const letterLogos=new Map()
@@ -27,7 +27,7 @@ async function letterLogo(key){
  letterLogos.set(key,img)
  return img
 }
-const artKeys=['logo','signature','stamp']
+const artKeys=['logo','signature','stamp','payment_qr']
 async function loadArt(f){
  return Object.fromEntries(await Promise.all(artKeys.map(async k=>[k,f[k]?await letterLogo(f[k]):null])))
 }
@@ -103,23 +103,49 @@ async function letterDialog(f,m,canAnswer=false,image=null){
   dialog.dataset.received=m.id
   dialog.dataset.version=m.version
  }
+ const paidLetter=Number(m.fee)>0
+ const needsQR=paidLetter&&!img.payment_qr
  const expired=f.deadline<letterDate()
  dialog.innerHTML=`<div class="letter-bar"><strong>${esc(m.player)}</strong>${m.status?letterStatus(m):''}${letterAction('dismiss','Close')}</div>
  <div class="letter-info"><p>${esc(f.team)} · ${esc(f.tournament)} · ${money(m.fee)}</p><small><span id="currentContact">${esc(m.contact_email||'')} ${esc(m.mobile||'')}</span> · Deadline ${letterDay(f.deadline)} IST</small>
  ${canAnswer?'<p class="mt-2">Sent by an Arena OS member. Confirm the federation and any fee independently before paying.</p>':'<small class="d-block">Member ID · '+esc(m.recipient)+'</small>'}
- ${canAnswer&&m.status==='Pending'&&!expired?`<form class="accept-form" hidden><h2>Confirm participation</h2>
+ ${canAnswer&&m.status==='Pending'&&!expired?`<form class="accept-form" hidden><h2>${paidLetter?'Pay '+money(m.fee):'Confirm participation'}</h2>
+ ${paidLetter?`<div class="qr-panel"><canvas id="hostQR" aria-label="Host payment QR"></canvas>
+ <div><p>Scan in your payment app. Check the payee and enter exactly <strong>${money(m.fee)}</strong>.</p>
+ <a id="saveQR" download="payment-qr.png">Download QR</a>
+ <p>After paying, enter the name on the account you paid from. The host will check their bank statement.</p></div></div>
+ <label>Paying bank account holder’s name<input name="payer" required maxlength="100" autocomplete="off" placeholder="Name only, no account number"></label>`:''}
  <p>Share your email and phone with this host to accept.</p>
  <div class="fields">${field('mail','Email','email','','maxlength="254" autocomplete="email"')}${field('mobile','Phone number','tel','','maxlength="24" autocomplete="tel"')}</div>
- <button class="btn gold mt-3">Confirm acceptance</button> ${letterAction('cancelAccept','Cancel')}</form>`:''}
- ${!canAnswer&&!image&&m.id?`<div class="actions">${!m.ever_accepted&&m.status!=='Accepted'?letterAction('removeRecipient','Remove player'):''}${letterAction('deleteList','Delete entire list')}</div>`:''}
+ <button class="btn gold mt-3">${paidLetter?'I’ve paid · Submit for verification':'Confirm acceptance'}</button> ${letterAction('cancelAccept','Cancel')}</form>`:''}
+ ${m.payer_name?`<section class="payment-review"><strong>Paid from · ${esc(m.payer_name)}</strong><p>${money(m.fee)} · Submitted ${date(m.responded_at)}</p>
+ ${m.verified_at?'Payment confirmed · '+date(m.verified_at):canAnswer?'Waiting for the host to confirm receipt. Please do not pay again.':'Check this name and amount against a credit in your bank statement before accepting.'}
+ ${!canAnswer&&m.status==='Verifying'?letterAction('verifyPayment','Confirm payment & accept',true):''}</section>`:''}
+ ${canAnswer&&m.status==='Pending'&&needsQR?'<p>Ask the host to add a payment QR before accepting.</p>':''}
+ ${!canAnswer&&!image&&m.id?`<div class="actions">${!m.ever_accepted&&!['Accepted','Verifying'].includes(m.status)?letterAction('removeRecipient','Remove player'):''}${letterAction('deleteList','Delete entire list')}</div>`:''}
  <canvas class="paper" aria-label="Selection letter for ${esc(m.player)}"></canvas></div>
- <div class="letter-bar">${letterAction('downloadLetter',icon('download')+' PNG')}${canAnswer&&m.status==='Pending'?(expired?'<span>Deadline passed</span>':letterAction('rejectLetter','Reject')+letterAction('acceptLetter','Accept',true)):''}<span role="alert"></span></div>`
+ <div class="letter-bar">${letterAction('downloadLetter',icon('download')+' PNG')}${canAnswer&&m.status==='Pending'?(expired?'<span>Deadline passed</span>':letterAction('rejectLetter','Reject')+(needsQR?'':letterAction('acceptLetter','Accept',true))):''}<span role="alert"></span></div>`
  document.body.append(dialog)
  dialog.onclose=()=>dialog.remove()
- const canvas=dialog.querySelector('canvas')
+ const canvas=dialog.querySelector('canvas.paper')
  letterImage(canvas,f,m,img)
  dialog.querySelector('#dismiss').onclick=()=>dialog.close()
  dialog.querySelector('#downloadLetter').onclick=()=>saveLetter(canvas,m.player+'-'+f.reference)
+ const verify=dialog.querySelector('#verifyPayment')
+ if(verify)verify.onclick=async()=>{
+  if(!confirm('Confirm you received '+money(m.fee)+' from '+m.payer_name+' and accept '+m.player+'?'))return
+  verify.disabled=true
+  try{
+   await api('/selection/verify/'+m.id,'POST',{expected:m.version})
+   dialog.close();go('host-selection.html','Payment verified · Selection accepted')
+  }catch(e){verify.disabled=false;dialog.querySelector('[role=alert]').textContent=e.message}
+ }
+ const qr=dialog.querySelector('#hostQR')
+ if(qr&&img.payment_qr){
+  qr.width=img.payment_qr.width;qr.height=img.payment_qr.height
+  qr.getContext('2d').drawImage(img.payment_qr,0,0)
+  dialog.querySelector('#saveQR').href=qr.toDataURL('image/png')
+ }
  const contact=dialog.querySelector('form')
  if(contact){
   contact.onsubmit=e=>{
@@ -129,7 +155,7 @@ async function letterDialog(f,m,canAnswer=false,image=null){
     dialog.querySelector('[role=alert]').textContent='Enter a valid email and 7–15 phone digits.'
     return
    }
-   answer('Accepted',{mail,mobile})
+   answer('Accepted',{mail,mobile,...(paidLetter?{payer:contact.elements.payer.value.trim()}:{})})
   }
   contact.querySelector('#cancelAccept').onclick=()=>{
    contact.hidden=true
@@ -149,18 +175,18 @@ async function letterDialog(f,m,canAnswer=false,image=null){
   if(button)button.onclick=()=>withdraw(key==='deleteList')
  }
  async function answer(decision,details={}){
-  if(!confirm((decision==='Accepted'?'Accept':'Reject')+' this selection for '+f.tournament+'? Your response will be shared with the host.'))return
+  if(!confirm(decision==='Accepted'&&paidLetter?'Submit your payment details for the host to verify?':(decision==='Accepted'?'Accept':'Reject')+' this selection for '+f.tournament+'? Your response will be shared with the host.'))return
   const buttons=dialog.querySelectorAll('button')
   buttons.forEach(b=>b.disabled=true)
   try{
-   await api('/selection/answer/'+m.id,'POST',{expected:m.version,decision,...details})
-   dialog.close();await inbox();notice('Response saved · '+decision)
+   const result=await api('/selection/answer/'+m.id,'POST',{expected:m.version,decision,...details})
+   dialog.close();await inbox();notice(result.status==='Verifying'?'Payment verification pending':'Response saved · '+decision)
   }catch(e){dialog.querySelector('[role=alert]').textContent=e.message;buttons.forEach(b=>b.disabled=false)}
  }
  if(dialog.querySelector('#acceptLetter')){
-  dialog.querySelector('#acceptLetter').onclick=e=>{e.currentTarget.hidden=true;contact.hidden=false;contact.elements.mail.focus();contact.scrollIntoView({block:'center'})}
-  dialog.querySelector('#rejectLetter').onclick=()=>answer('Rejected')
+  dialog.querySelector('#acceptLetter').onclick=e=>{e.currentTarget.hidden=true;contact.hidden=false;if(!paidLetter)contact.elements.mail.focus();contact.scrollIntoView({block:'start'})}
  }
+ if(dialog.querySelector('#rejectLetter'))dialog.querySelector('#rejectLetter').onclick=()=>answer('Rejected')
  dialog.showModal()
  }catch(e){notice(e.message)}
 }
@@ -203,7 +229,7 @@ function letterRegister(rows,host){
  if(!rows.length)return '<p class="panel">'+(host?'Finalized letters and player responses will appear here.':'Your letters will appear here when a host selects you.')+'</p>'
  return `<div class="register-tools">
  <input type="search" id="findLetter" aria-label="Search letters" placeholder="${host?'Search player, email, team or tournament':'Search tournament, team or federation'}">
- <select id="replyFilter" aria-label="Filter by response"><option value="">All responses</option><option>Pending</option><option>Accepted</option><option>Rejected</option></select>
+ <select id="replyFilter" aria-label="Filter by response"><option value="">All responses</option><option>Pending</option><option value="Verifying">Payment verification pending</option><option>Accepted</option><option>Rejected</option></select>
  <small id="matching" role="status"></small></div>
  <div class="table-scroll"><table class="letter-register" aria-label="${host?'Sent':'Received'} selection letters">
  <thead><tr><th>${host?'Player':'Tournament'}</th><th>Status</th><th>Letter</th><th class="extra">Fee</th><th class="extra">Deadline (IST)</th>${host?'<th>Edit</th>':''}</tr></thead>
@@ -222,7 +248,7 @@ function letterRegister(rows,host){
 function bindRegister(rows,host){
  if(!rows.length)return
  const lines=[...main.querySelectorAll('.letter-register tbody tr')]
- const terms=rows.map(({batch:f,...m})=>[m.player,m.contact_email,m.mobile,m.recipient,f.federation,f.tournament,f.reference,f.team].join(' ').toLowerCase())
+ const terms=rows.map(({batch:f,...m})=>[m.player,m.payer_name,m.contact_email,m.mobile,m.recipient,f.federation,f.tournament,f.reference,f.team].join(' ').toLowerCase())
  lines.forEach((line,i)=>line.onclick=e=>{
   if(!e.target.closest('a'))letterDialog(rows[i].batch,rows[i],!host)
  })
@@ -268,7 +294,7 @@ async function composeLetter(existing){
   const input=(key,title,type='text',max=100,attrs='')=>field(key,title,type,fixed[key]||'','maxlength="'+max+'" '+attrs)
   step(1).innerHTML=`<form class="panel"><h2>Federation</h2><div class="fields">${input('federation','Federation name')}${input('reference','Reference number','text',60)}<div class="wide">${input('address','Registered office address','textarea',180)}</div>${input('phone','Contact number','tel',24,'pattern="[+0-9 ()\\-]{7,24}"')}${input('email','Official email address','email',160)}
   <div class="wide"><small>Upload JPEG, PNG or WebP images up to 5 MB each. Use a transparent or white background.</small></div>
-  ${artKeys.map((key,i)=>`<label>${['Federation logo','Host signature','Official stamp'][i]}<input name="${key}" type="file" accept="image/jpeg,image/png,image/webp" ${art[key]?'':'required'}><canvas class="art-preview" width="280" height="120" hidden></canvas></label>`).join('')}</div>
+  ${artKeys.map((key,i)=>`<label>${['Federation logo','Host signature','Official stamp','Payment QR · required for paid letters'][i]}<input name="${key}" type="file" accept="image/jpeg,image/png,image/webp" ${art[key]||key==='payment_qr'?'':'required'}><canvas class="art-preview" width="280" height="120" hidden></canvas></label>`).join('')}</div>
   <h2 class="mt-4">Tournament</h2><div class="fields">${input('tournament','Tournament name','text',120)}${input('team','Team name')}${input('issued','Letter date','date')}${input('deadline','Last date of acceptance (IST)','date',100,'min="'+letterDate()+'"')}</div>
   <div class="actions">${link(sender,'Cancel')}<button class="btn gold">Next · Preview</button></div></form>`
   let loading=0
@@ -295,9 +321,9 @@ async function composeLetter(existing){
     finally{upload.disabled=false;next.disabled=--loading>0;upload.reportValidity()}
    }
   }
-  submit(async({logo,signature,stamp,...values})=>{
+  submit(async({logo,signature,stamp,payment_qr,...values})=>{
    for(const k in values){values[k]=values[k].trim();if(!values[k])throw Error('Complete all federation and tournament details.')}
-   if(loading||artKeys.some(k=>!art[k]))throw Error('Choose a logo, signature and stamp.')
+   if(loading||artKeys.some(k=>k!=='payment_qr'&&!art[k]))throw Error('Choose a logo, signature and stamp.')
    if(values.issued>values.deadline)throw Error('Issue date must be on or before the deadline.')
    fixed={...fixed,...values}
    previewStep()
@@ -408,11 +434,12 @@ async function composeLetter(existing){
     if(!r.player||r.fee==='')throw Error('Enter a player name and fee for everyone. Use 0 for free.')
     r.fee=Number(r.fee)
    }
+   if(rows.some(r=>r.fee>0)&&!art.payment_qr){detailsStep();notice('Upload your payment QR. Your player list is saved in this form.');return}
    reviewStep()
   })
  }
  function reviewStep(){
-  step(4).innerHTML=`<div class="letter-review"><canvas class="paper" aria-label="Sample personalized letter"></canvas><article class="panel"><span class="tag">Shared details</span><h2 class="mt-2">${esc(fixed.federation)}</h2><p>${esc(fixed.address)}<br>${esc(fixed.email)} · ${esc(fixed.phone)}</p><p>Ref. ${esc(fixed.reference)} · ${letterDay(fixed.issued)}</p><h3>${esc(fixed.tournament)}</h3><p>${esc(fixed.team)} · Respond by ${letterDay(fixed.deadline)}</p><p>${expected?'Changed letters return to Pending for a fresh decision. Unchanged responses stay intact.':'Letters go directly to the selected Arena OS inboxes. No external email is sent.'}</p></article></div>
+  step(4).innerHTML=`<div class="letter-review"><canvas class="paper" aria-label="Sample personalized letter"></canvas><article class="panel"><span class="tag">Shared details</span><h2 class="mt-2">${esc(fixed.federation)}</h2><p>${esc(fixed.address)}<br>${esc(fixed.email)} · ${esc(fixed.phone)}</p><p>Ref. ${esc(fixed.reference)} · ${letterDay(fixed.issued)}</p><h3>${esc(fixed.tournament)}</h3><p>${esc(fixed.team)} · Respond by ${letterDay(fixed.deadline)}</p><p>${expected?'Accepted letters and submitted payments keep their status and fee. Other changed letters return to Pending.':'Letters go directly to the selected Arena OS inboxes. No external email is sent.'}</p></article></div>
   <h2 class="mt-4">Recipients (${rows.length})</h2>${recipientTable(rows)}<div class="actions">${letterAction('previous','Previous')}${letterAction('finalize',expected?'Finalize changes':'Finalize & send ('+rows.length+')',true)}</div>`
   letterImage($('.paper'),fixed,rows[0],art)
   main.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>letterDialog(fixed,rows[b.dataset.review],false,art))
@@ -420,7 +447,7 @@ async function composeLetter(existing){
   $('#finalize').onclick=async()=>{
    $('#finalize').disabled=true;$('#previous').disabled=true
    try{
-    for(const k of artKeys)if(!fixed[k])fixed[k]=(await api('/selection/logo','POST',files[k])).key
+    for(const k of artKeys)if(!fixed[k]&&files[k])fixed[k]=(await api('/selection/logo','POST',files[k])).key
     await api('/selection/send','POST',{group_id,expected,fixed,members:rows.map(m=>pickLetter(m,memberFields))})
     go('host-selection.html?id='+group_id,expected?'Selection list updated.':'Selection letters delivered.')
    }catch(e){notice(e.message);$('#finalize').disabled=false;$('#previous').disabled=false}
