@@ -94,11 +94,3 @@ form.member-form{max-width:100%}.table-scroll{overflow:auto;border-radius:14px;b
 .accept-form{background:#171f32;border:1px solid #f6c66377;border-radius:14px;padding:18px;margin:14px auto}
 .accept-form[hidden],.art-preview[hidden],#acceptLetter[hidden]{display:none!important}
 #deleteList,#removeRecipient{color:#ffb1ab;border-color:#ffb1ab66}
-
-.checkout{background:#141e33;text-align:center;padding:18px;border:1px solid #f6c66380;border-radius:16px;margin:1rem auto}
-.checkout img{border-radius:10px;width:min(100%,245px);margin:4px auto}
-.checkout .actions{justify-content:center;margin:16px auto}
-.checkout p{font-size:14px}
-.checkout small{color:var(--gold)}
-.letter-modal [hidden]{display:none!important}
-.letter-bar [role=alert]:not(:empty){flex-basis:100%;font-size:14px;color:var(--gold)}

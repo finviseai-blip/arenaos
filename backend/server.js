@@ -10,6 +10,7 @@ const assets=path.resolve(__dirname,'../node_modules')
 for(const [url,folder] of Object.entries({bootstrap:'bootstrap/dist',icons:'bootstrap-icons/font',sdk:'@supabase/supabase-js/dist/umd'}))
  app.use('/'+url,express.static(path.join(assets,folder)))
 app.use(express.static(path.resolve(__dirname,'../frontend')))
+app.use('/api',api)
 function fail(status,message){throw Object.assign(new Error(message),{http:status})}
 function read({data,error}){
  if(error){
@@ -33,8 +34,6 @@ api.use(async(q,s,next)=>{
  q.uid=user.id;q.bucket=q.db.storage.from('posters');next()
 })
 api.use(express.json({limit:'128kb'}))
-require('./src/razorpay').install(app,api,config,read,origin)
-app.use('/api',api)
 require('./src/selections')(api,read,fail)
 api.get('/profile',async(q,s)=>s.json(read(await q.db.from('profiles').select('*').eq('id',q.uid).single())))
 api.post('/poster',rateLimit({windowMs:60000,limit:10}),express.raw({type:['image/jpeg','image/png','image/webp'],limit:'5mb'}),async(q,s)=>{
