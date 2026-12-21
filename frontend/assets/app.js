@@ -34,7 +34,15 @@ async function api(url,method='GET',data){
  if(!session)return leaveSession()
  const file=data instanceof File
  const r=await fetch('/api'+url,{method,headers:{Authorization:'Bearer '+session.access_token,...(data?{'Content-Type':file?data.type:'application/json'}:{})},body:file?data:JSON.stringify(data)})
- if(r.status===401)return leaveSession()
+ if(r.status===401){
+  // An earlier request can finish after a fresh sign-in in another tab.
+  const current=(await db.auth.getSession()).data.session
+  if(current&&current.access_token!==session.access_token){
+   location.reload()
+   return new Promise(()=>{})
+  }
+  return leaveSession()
+ }
  const json=await r.json().catch(()=>({}))
  if(!r.ok)throw Error(json.error||'Unable to complete request.')
  return json
