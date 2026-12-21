@@ -1,5 +1,22 @@
 const $=s=>document.querySelector(s),main=$('main'),nav=$('nav')
-const db=supabase.createClient(arena.url,arena.key,{auth:{flowType:'pkce'}})
+const storageKey='sb-'+new URL(arena.url).hostname.split('.')[0]+'-auth-token'
+// The SDK may discard a revoked refresh token during initialization.
+let hadSession=false,leaving=false,loggingOut=false
+try{hadSession=!!localStorage.getItem(storageKey)}catch{}
+const db=supabase.createClient(arena.url,arena.key,{auth:{flowType:'pkce',storageKey}})
+function leaveSession(){
+ if(!leaving){
+  leaving=true
+  main.replaceChildren()
+  nav.replaceChildren()
+  $('#notice').hidden=true
+  try{sessionStorage.removeItem('message')}catch{}
+  try{localStorage.removeItem(storageKey)}catch{}
+  location.replace(loggingOut?'login.html':'signup.html')
+ }
+ // Stop dependent page rendering and error handlers while navigating.
+ return new Promise(()=>{})
+}
 const page=location.pathname.split('/').pop().replace('.html','')||'index'
 const id=new URLSearchParams(location.search).get('id')
 const path='/tournaments/'+encodeURIComponent(id)
@@ -14,9 +31,10 @@ function notice(msg){clearTimeout(timer);$('#notice').textContent=msg;$('#notice
 function go(url,msg){if(msg)sessionStorage.setItem('message',msg);location.assign(url)}
 async function api(url,method='GET',data){
  const session=(await db.auth.getSession()).data.session
- if(!session){location.replace('login.html');throw Error('Sign in required')}
+ if(!session)return leaveSession()
  const file=data instanceof File
  const r=await fetch('/api'+url,{method,headers:{Authorization:'Bearer '+session.access_token,...(data?{'Content-Type':file?data.type:'application/json'}:{})},body:file?data:JSON.stringify(data)})
+ if(r.status===401)return leaveSession()
  const json=await r.json().catch(()=>({}))
  if(!r.ok)throw Error(json.error||'Unable to complete request.')
  return json
@@ -329,16 +347,19 @@ async function addPlayer(){
  })
 }
 async function start(){
- const session=(await db.auth.getSession()).data.session
+ const {data:{session},error}=await db.auth.getSession()
+ if(error?.name==='AuthRetryableFetchError')throw Error('Connection interrupted. Please refresh.')
+ if(!session&&hadSession)return leaveSession()
+ if(session)user=await api('/profile')
  const authPage=['login','signup'].includes(page)
  if(sessionStorage.message&&authPage){notice(sessionStorage.message);sessionStorage.removeItem('message')}
  if(!session&&!authPage&&page!=='index')return location.replace('login.html')
  if(session&&authPage)return location.replace('dashboard.html')
  nav.innerHTML=session?'<a href="dashboard.html">Dashboard</a><button class="btn mini" id="logout">Sign out</button>':'<a href="login.html">Sign in</a>'+link('signup.html','Get started',true)
  if(session){
- $('#logout').onclick=async()=>{const {error}=await db.auth.signOut({scope:'local'});if(error)notice(error.message);else location.replace('login.html')}
- db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')location.replace('login.html')})
- user=await api('/profile')
+ $('#logout').onclick=async()=>{loggingOut=true;const {error}=await db.auth.signOut({scope:'local'});if(error){loggingOut=false;notice(error.message)}else leaveSession()}
+ db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')leaveSession()})
+ window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
  }
  if(session){
  nav.insertAdjacentHTML('afterbegin','<a class="letter-nav" href="selection-letters.html" aria-label="Selection letters">'+icon('envelope')+' <span class="letter-count" hidden></span></a>')

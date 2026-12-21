@@ -30,6 +30,7 @@ api.use(async(q,s,next)=>{
  if(!token)fail(401,'Please sign in.')
  q.db=createClient(config.url,config.key,{auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:'Bearer '+token}}})
  const {data:{user},error}=await q.db.auth.getUser(token)
+ if(error&&(error.status>=500||error.status===429||error.name==='AuthRetryableFetchError'))fail(503,'Sign-in service temporarily unavailable. Please retry.')
  if(error||!user)fail(401,'Sign in again.')
  q.uid=user.id;q.bucket=q.db.storage.from('posters');next()
 })
