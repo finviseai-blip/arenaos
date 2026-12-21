@@ -6,7 +6,7 @@ async function run(){
  const pages=[]
  try{
  for(const [i,u] of users.entries()){
- const page=await browser.newPage({viewport:i?{width:390,height:844}:{width:1380,height:930}})
+ const page=await (await browser.newContext({viewport:i?{width:390,height:844}:{width:1380,height:930}})).newPage()
  pages.push(page)
  page.setDefaultTimeout(18000)
  page.on('pageerror',e=>console.log('JS',e.message))
@@ -124,6 +124,19 @@ async function run(){
  await p.waitForSelector('.letter-count',{state:'hidden'})
  assert.equal(await p.evaluate(async()=> (await api('/selection/count')).count),0)
  }
+ const feePage=await a.context().newPage()
+ await feePage.goto(base+'/dashboard.html')
+ await feePage.waitForSelector('#feeCount:visible')
+ assert.equal(await feePage.textContent('#feeCount'),'1')
+ await feePage.route('**/api/fees/*',r=>r.abort())
+ await feePage.click('a[href="pay-fee.html"]')
+ await feePage.waitForSelector('.fee-card')
+ assert.match(await feePage.textContent('.fee-card'),/1,250.00/)
+ assert.equal(await feePage.locator('.fee-card').count(),1)
+ assert(await feePage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+ for(const other of [h,b])assert.deepEqual(await other.evaluate(async()=> (await api('/fees')).fees),[])
+ await feePage.close()
+ console.log('Pay Fee badge, accepted amount and host/rejected user isolation passed')
  console.log('Count, isolated delivery, cross-account denial, accept/reject, download passed')
  await h.reload()
  await h.waitForSelector('td .ls.Accepted')
