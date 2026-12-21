@@ -193,7 +193,7 @@ async function inbox(background=false){
  refreshLetterCount()
 }
 function recipientTable(rows,editable=false,host=false){
- if(!rows.length)return '<p class="panel">Search for members above to start your selection list.</p>'
+ if(!rows.length)return '<p class="panel">Select members from the list above, then enter their fees here.</p>'
  return `<div class="table-scroll"><table class="selection-table"><thead><tr><th>Player</th><th>Fee (INR)</th>${host?'<th>Status</th>':''}<th>Actions</th></tr></thead><tbody>${rows.map((r,i)=>{
   const cell=(key,label,type,attrs)=>editable?`<input type="${type}" aria-label="${label} ${i+1}" data-key="${key}" data-index="${i}" value="${esc(r[key])}" ${attrs}>`:esc(r[key]||'—')
   return `<tr><td>${cell('player','Player','text','required maxlength="100"')}</td><td>${editable?cell('fee','Fee','number','required min="0" max="9999999999.99" step="0.01"'):money(r.fee)}</td>${host?'<td>'+letterStatus(r)+(r.responded_at?'<small class="d-block">'+date(r.responded_at)+'</small>':'')+'</td>':''}<td>${editable?(r.id?'Sent':'<button type="button" class="btn mini danger" data-drop="'+i+'">Remove</button>'):'<button type="button" class="btn mini" data-review="'+i+'">'+(host?'Details':'Preview')+'</button>'}</td></tr>`
@@ -309,11 +309,17 @@ async function composeLetter(existing){
   $('#previous').onclick=detailsStep;$('#next').onclick=memberStep
  }
  function memberStep(){
-  step(3).innerHTML=`<section class="panel"><label for="findMember">Find a member</label><div class="member-picker"><input id="findMember" role="combobox" aria-controls="found" aria-expanded="false" aria-autocomplete="list" autocomplete="off" type="search" placeholder="Name, full email or user ID" maxlength="254">${icon('chevron-down')}<div id="found" hidden role="listbox" aria-label="Matching members"></div></div><small>Type at least two characters. Players provide their contact details when accepting.</small></section>
+  step(3).innerHTML=`<section class="panel"><label for="findMember">Registered members</label><div class="member-picker"><input id="findMember" role="combobox" aria-controls="found" aria-expanded="true" aria-autocomplete="list" autocomplete="off" type="search" placeholder="Search by name, full email or user ID" maxlength="254">${icon('search')}</div><div id="found" role="listbox" aria-multiselectable="true" aria-label="Registered members"></div><small id="directoryStatus" role="status"></small></section>
   <form class="member-form"><h2 class="mt-4" id="total"></h2><div id="memberRows"></div><div class="actions">${letterAction('previous','Previous')}<button class="btn gold">Next · Review</button></div></form>`
   const search=$('#findMember'),found=$('#found'),table=$('#memberRows')
   function update(){
    $('#total').textContent=rows.length+' selected · up to 150'
+   for(const option of found.querySelectorAll('[data-member]')){
+    const selected=rows.some(r=>r.recipient===option.dataset.member)
+    option.disabled=selected
+    option.setAttribute('aria-selected',String(selected))
+    option.lastElementChild.textContent=selected?'✓ Added':'+ Add'
+   }
    table.innerHTML=recipientTable(rows,true)
    table.querySelectorAll('[data-drop]').forEach(b=>b.onclick=()=>{rows.splice(+b.dataset.drop,1);update()})
   }
@@ -321,48 +327,78 @@ async function composeLetter(existing){
    const {index,key}=e.target.dataset
    if(key)rows[index][key]=e.target.value
   }
-  let timer,seq=0,active=-1
-  function closeResults(){
-   seq++;clearTimeout(timer);active=-1
-   found.hidden=true;found.replaceChildren()
-   search.setAttribute('aria-expanded','false');search.removeAttribute('aria-activedescendant')
+  const status=$('#directoryStatus')
+  let timer,seq=0,cursor=null,more=true,busy=false,active=null
+  function highlight(option){
+   active?.classList.remove('highlight')
+   active=option
+   if(!option){search.removeAttribute('aria-activedescendant');return}
+   option.classList.add('highlight')
+   search.setAttribute('aria-activedescendant',option.id)
+   option.scrollIntoView({block:'nearest'})
   }
-  search.onblur=closeResults
-  found.onmousedown=e=>e.preventDefault()
-  search.onkeydown=e=>{
-   if(e.key==='Escape')return closeResults()
-   const options=[...found.querySelectorAll('button:enabled')]
-   if(!options.length)return
-   if(e.key==='Enter'){e.preventDefault();return options[Math.max(active,0)].click()}
-   if(!['ArrowDown','ArrowUp'].includes(e.key))return
+  function choose(person){
+   if(rows.some(r=>r.recipient===person.id))return
+   if(rows.length>=150)return notice('This list is full.')
+   rows.push({recipient:person.id,player:person.full_name,fee:''})
+   highlight(null)
+   update()
+   status.textContent=person.full_name+' added · '+rows.length+' selected'
+  }
+  async function loadMore(){
+   if(!more||busy||!found.isConnected)return
+   const request=seq
+   busy=true;found.setAttribute('aria-busy','true')
+   status.textContent='Loading members…'
+   try{
+    const people=await api('/selection/search','POST',{term:search.value.trim(),after_id:cursor})
+    if(request!==seq||!found.isConnected)return
+    for(const person of people){
+     const option=document.createElement('button')
+     option.type='button';option.tabIndex=-1;option.id='member-'+person.id
+     option.dataset.member=person.id
+     option.setAttribute('role','option')
+     option.disabled=rows.some(r=>r.recipient===person.id)
+     option.setAttribute('aria-selected',String(option.disabled))
+     option.innerHTML='<span><strong>'+esc(person.full_name)+'</strong><small>'+esc(person.id)+'</small></span><span>'+(option.disabled?'✓ Added':'+ Add')+'</span>'
+     option.onclick=()=>choose(person)
+     found.append(option)
+    }
+    cursor=people.at(-1)?.id
+    more=people.length===25
+    status.textContent=found.childElementCount?(more?'Scroll for more members':'All matching members shown'):'No matching members.'
+    if(more&&found.scrollHeight<=found.clientHeight)requestAnimationFrame(loadMore)
+   }catch(e){
+    if(request!==seq)return
+    more=false
+    status.textContent=e.message+' '
+    const retry=document.createElement('button')
+    retry.className='btn mini';retry.type='button';retry.textContent='Retry'
+    retry.onclick=()=>{more=true;loadMore()}
+    status.append(retry)
+   }finally{if(request===seq){busy=false;found.setAttribute('aria-busy','false')}}
+  }
+  found.onscroll=()=>{if(found.scrollTop+found.clientHeight>=found.scrollHeight-90)loadMore()}
+  search.onkeydown=async e=>{
+   if(e.key==='Escape'){e.preventDefault();search.value='';search.oninput();return}
+   if(!['ArrowDown','ArrowUp','Enter'].includes(e.key))return
    e.preventDefault()
-   active=e.key==='ArrowDown'?(active+1)%options.length:active<=0?options.length-1:active-1
-   options.forEach((o,i)=>o.setAttribute('aria-selected',String(active===i)))
-   search.setAttribute('aria-activedescendant',options[active].id)
-   options[active].scrollIntoView({block:'nearest'})
+   const options=()=>[...found.querySelectorAll('button:enabled')]
+   const index=options().indexOf(active)
+   if(e.key==='Enter')return (active||options()[0])?.click()
+   if(e.key==='ArrowUp')return highlight(options()[Math.max(0,index-1)])
+   if(index+1===options().length&&more)await loadMore()
+   highlight(options()[index+1]||active)
   }
-  search.onfocus=()=>{if(search.value.trim())search.oninput()}
+  search.onblur=()=>highlight(null)
   search.oninput=()=>{
-   closeResults()
-   const term=search.value.trim(),request=seq
-   clearTimeout(timer);found.replaceChildren()
-   if(term.length<2)return
-   found.hidden=false;search.setAttribute('aria-expanded','true');found.textContent='Searching…'
-   timer=setTimeout(async()=>{
-    try{
-     const people=await api('/selection/search','POST',{term})
-     if(seq!==request)return
-     found.innerHTML=people.map((p,i)=>`<button type="button" role="option" id="member-${i}" tabindex="-1" data-person="${i}" ${rows.some(m=>m.recipient===p.id)?'disabled':''}><strong>${esc(p.full_name)}</strong> ${esc(p.email||'')}<small>${esc(p.id)}</small></button>`).join('')||'No matching member. Try the full email or user ID.'
-     found.querySelectorAll('button').forEach(b=>b.onclick=()=>{
-      const p=people[b.dataset.person]
-      if(rows.length>=150)return notice('This list is full.')
-      if(rows.some(m=>m.recipient===p.id))return
-      rows.push({recipient:p.id,player:p.full_name,fee:''})
-      search.value='';closeResults();update();search.focus();table.querySelector('tbody tr:last-child').scrollIntoView({block:'nearest'})
-     })
-    }catch(e){if(request===seq)found.textContent=e.message}
-   },260)
+   seq++;clearTimeout(timer);highlight(null);cursor=null;busy=false;more=true
+   found.replaceChildren();found.scrollTop=0
+   status.textContent='Loading members…'
+   if(search.value.trim())timer=setTimeout(loadMore,200)
+   else loadMore()
   }
+  loadMore()
   $('#previous').onclick=previewStep
   update()
   submit(async()=>{

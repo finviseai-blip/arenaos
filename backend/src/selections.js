@@ -19,8 +19,8 @@ const answer=z.discriminatedUnion('decision',[
 module.exports=function selections(api,read,fail){
  const rate=limit=>rateLimit({limit,windowMs:60000,keyGenerator:q=>q.uid,message:{error:'Please try again in a minute.'}})
  api.post('/selection/search',rate(60),async(q,s)=>{
-  const term=text(254).min(2).parse(q.body.term)
-  s.json(read(await q.db.rpc('selection_search',{term})))
+  const input=z.strictObject({term:z.string().trim().max(254).default(''),after_id:z.uuid().nullable().default(null)}).parse(q.body)
+  s.json(read(await q.db.rpc('selection_directory',input)))
  })
  api.delete('/selection/letters/:letter',rate(30),async(q,s)=>{
   const letter_id=z.uuid().parse(q.params.letter)

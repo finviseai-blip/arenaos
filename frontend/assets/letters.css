@@ -69,10 +69,13 @@ form.member-form{max-width:100%}.table-scroll{overflow:auto;border-radius:14px;b
 .member-picker{position:relative;margin-bottom:9px}
 .member-picker>i{position:absolute;right:16px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--gold)}
 #findMember{margin:0;width:100%;padding-right:42px}
-#found{position:absolute;top:100%;left:0;right:0;z-index:20;max-height:min(290px,40vh);margin:5px 0;padding:6px;background:#101729;box-shadow:0 14px 34px #0009;border:1px solid #f6c66366;border-radius:12px;overscroll-behavior:contain}
-#found button{border:none;border-radius:8px;background:transparent;padding:10px 13px}
-#found button:hover,#found button[aria-selected=true]{background:#f6c66319;color:var(--gold)}
-#found small{font-size:12px}
+#found{position:relative;min-height:64px;max-height:min(340px,42vh);margin:6px 0;padding:6px;background:#101729;scrollbar-color:#c79a48 #101729;border:1px solid #f6c66366;border-radius:12px;overscroll-behavior:contain}
+#found button{display:flex;align-items:center;justify-content:space-between;gap:10px;border:none;border-radius:8px;background:transparent;padding:10px 13px}
+#found button:hover,#found button.highlight{background:#f6c66319;color:var(--gold)}
+#found small{font-size:11px;overflow-wrap:anywhere}
+#found button>span:last-child{color:var(--gold);white-space:nowrap;font-size:13px;font-weight:600}
+#found button:disabled{background:#f6c6630c;opacity:.75}
+#directoryStatus{display:block;margin-top:8px}
 .correct-contact{margin:12px 0}
 .correct-contact summary{color:var(--gold);cursor:pointer}
 .correct-contact form{margin:12px 0;display:grid;gap:10px}

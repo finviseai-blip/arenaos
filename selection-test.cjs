@@ -35,15 +35,49 @@ async function run(){
  assert.equal(await h.inputValue('[name=team]'),'Western United')
  await h.click('form button.gold')
  await h.click('#next')
+ await h.waitForSelector('#found button')
+ assert.equal(await h.inputValue('#findMember'),'')
+ assert(await h.isVisible('#found'))
+ if(process.env.CHECK_DIRECTORY){
+  for(const width of [1366,360]){
+   await h.setViewportSize({width,height:820})
+   assert(await h.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+   await h.fill('#findMember','')
+   await h.waitForSelector('#found button')
+   const count=await h.locator('#found button').count()
+   if(count===25){
+    await h.locator('#found').evaluate(el=>el.scrollTop=el.scrollHeight)
+    await h.waitForFunction(()=>document.querySelectorAll('#found button').length>25||document.querySelector('#directoryStatus').textContent.includes('All matching'))
+   }
+   const ids=await h.locator('#found button').evaluateAll(nodes=>nodes.map(n=>n.dataset.member))
+   assert.equal(ids.length,new Set(ids).size)
+   const player=idx=>h.locator('#found button').filter({has:h.getByText(users[idx].name,{exact:true})})
+   await player(1).click()
+   assert(await player(1).isDisabled())
+   await h.fill('[aria-label="Fee 1"]','100')
+   await player(2).click()
+   assert.equal(await h.inputValue('[aria-label="Fee 1"]'),'100')
+   await h.click('[data-drop="1"]')
+   assert(await player(2).isEnabled())
+   await h.click('[data-drop="0"]')
+   await h.fill('#findMember','z')
+   await h.waitForSelector('#found button')
+   assert(await player(1).isVisible())
+   console.log('Directory scroll, select, deduplicate, preserve fee, remove and one-letter search passed',width,ids.length)
+  }
+  await h.setViewportSize({width:1366,height:900})
+ }
  for(const [i,u] of users.slice(1).entries()){
  await h.fill('#findMember',u.email)
  await h.waitForSelector('#found button:enabled')
  if(i)await h.click('#found button:enabled')
  else{await h.press('#findMember','ArrowDown');await h.press('#findMember','Enter')}
- assert(await h.isHidden('#found'))
+ assert(await h.isVisible('#found'))
+ assert.equal(await h.inputValue('[aria-label="Player '+(i+1)+'"]'),u.name)
  assert.equal(await h.locator('#memberRows input').count(),(i+1)*2)
  await h.fill('[aria-label="Fee '+(i+1)+'"]',i?'500':'1250')
  }
+ if(process.env.CHECK_DIRECTORY)return
  await h.click('form button.gold')
  await h.click('[data-review="0"]')
  await h.click('#dismiss')
