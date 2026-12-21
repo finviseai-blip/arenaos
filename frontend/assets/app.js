@@ -31,7 +31,7 @@ function field(key,title,type='text',value='',attrs=''){
  return `<label>${title}${Array.isArray(type)?`<select ${a}>${type.map(x=>`<option ${x===value?'selected':''}>${esc(x)}</option>`).join('')}</select>`:type==='textarea'?`<textarea rows="4" ${a}>${esc(value)}</textarea>`:`<input type="${type}" value="${esc(value)}" ${a}>`}</label>`
 }
 function home(){
- main.innerHTML=`<section class="hero"><div><span class="tag">ArenaOS by FinviseAI</span><h1>Your game.<br><b>Your arena.</b></h1><p>Host a tournament, bring your team to the pitch, and manage every registration in one place.</p><div class="actions">${link(user?'dashboard.html':'signup.html',(user?'Open dashboard':'Get started')+' &nbsp; '+icon('arrow-up-right'),true)}${link(user?'join-tournament.html':'login.html',user?'Join a tournament':'Sign in')}</div></div><canvas width="1200" height="1200" aria-label="Gold and midnight football"></canvas></section>`
+ main.innerHTML=`<section class="hero"><div><span class="tag">ArenaOS by FinviseAI</span><h1>Your game.<br><b>Your arena.</b></h1><p>Host a tournament, bring your team to the pitch, and manage every registration in one place.</p><div class="actions">${link(user?'selection-letters.html':'signup.html',(user?'Selection Letters <span class="letter-count" aria-live="polite" hidden></span>':'Get started')+' &nbsp; '+icon('arrow-up-right'),true)}${link(user?'join-tournament.html':'login.html',user?'Join a tournament':'Sign in')}</div></div><canvas width="1200" height="1200" aria-label="Gold and midnight football"></canvas></section>`
  ball($('canvas'))
 }
 function auth(signup){
@@ -358,7 +358,7 @@ async function start(){
  if(session){
  nav.insertAdjacentHTML('afterbegin','<a class="letter-nav" href="selection-letters.html" aria-label="Selection letters">'+icon('envelope')+' <span class="letter-count" hidden></span></a>')
  refreshLetterCount()
- setInterval(()=>{if(!document.hidden)refreshLetterCount()},45000)
+ setInterval(()=>{if(!document.hidden)refreshLetterCount()},12000)
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshLetterCount()})
  }
  if(page==='index')return home()

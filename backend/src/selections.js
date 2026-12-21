@@ -51,8 +51,12 @@ module.exports=function selections(api,read,fail){
   s.json({id:read(result)})
  })
  api.get('/selection/count',async(q,s)=>{
-  const result=await q.db.from('selection_letters').select('id,selection_batches!inner(deadline)',{count:'exact',head:true}).eq('recipient',q.uid).eq('status','Pending').gte('selection_batches.deadline',new Date(Date.now()+19800000).toISOString().slice(0,10))
-  read(result);s.json({count:result.count})
+  const [result,hosted]=await Promise.all([
+   q.db.from('selection_letters').select('id,selection_batches!inner(deadline)',{count:'exact',head:true}).eq('recipient',q.uid).eq('status','Pending').gte('selection_batches.deadline',new Date(Date.now()+19800000).toISOString().slice(0,10)),
+   q.db.from('selection_letters').select('id',{count:'exact',head:true}).eq('host_id',q.uid).eq('status','Verifying')
+  ])
+  read(result);read(hosted)
+  s.json({count:result.count,payments:hosted.count})
  })
  async function all(query){
   const rows=[]
@@ -70,9 +74,9 @@ module.exports=function selections(api,read,fail){
   s.json(row)
  })
  api.post('/selection/verify/:letter',rate(40),async(q,s)=>{
-  const {expected}=z.strictObject({expected:z.int().positive()}).parse(q.body)
+  const {expected,decision}=z.strictObject({expected:z.int().positive(),decision:z.enum(['accept','reject']).default('accept')}).parse(q.body)
   const letter_id=z.uuid().parse(q.params.letter)
-  s.json({status:read(await q.db.rpc('verify_selection',{letter_id,expected}))})
+  s.json({status:read(await q.db.rpc(decision==='reject'?'reject_selection_payment':'verify_selection',{letter_id,expected}))})
  })
  api.post('/selection/answer/:letter',async(q,s)=>{
   const data=answer.parse(q.body)

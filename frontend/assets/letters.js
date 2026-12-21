@@ -1,22 +1,31 @@
 const letterDate=()=>new Date(Date.now()+19800000).toISOString().slice(0,10)
 const money=n=>'₹'+Number(n).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})
 const letterDay=s=>new Date(s+'T12:00').toLocaleDateString('en-GB',{day:'2-digit',month:'long',year:'numeric'})
-const letterStatus=l=>'<span class="ls '+l.status+'">'+(l.status==='Verifying'?'Payment verification pending':l.status)+'</span>'
+const letterStatus=l=>'<span class="ls '+l.status+'">'+(l.status==='Verifying'?'Payment verification pending':l.status==='Rejected'&&l.payer_name?'Payment rejected':l.status)+'</span>'
 const letterAction=(key,title,gold=false)=>'<button type="button" id="'+key+'" class="btn '+(gold?'gold':'')+'">'+title+'</button>'
 const letterFields=['federation','address','email','phone','logo','signature','stamp','payment_qr','reference','issued','deadline','team','tournament']
 const memberFields=['recipient','player','fee']
 const pickLetter=(obj,fields)=>Object.fromEntries(fields.map(k=>[k,obj[k]]))
 const letterLogos=new Map()
 function letterShortcuts(){
- return `<section class="letter-links"><a href="selection-letters.html">${icon('envelope-paper')}<div><strong>Selection Letters <span class="letter-count" hidden></span></strong><small>View invitations and respond</small></div>${icon('arrow-up-right')}</a><a href="host-selection.html">${icon('send')}<div><strong>Host Selection Letter</strong><small>Create letters and track replies</small></div>${icon('arrow-up-right')}</a></section>`
+ return `<section class="letter-links"><a href="selection-letters.html">${icon('envelope-paper')}<div><strong>Selection Letters <span class="letter-count" hidden></span></strong><small>View invitations and respond</small></div>${icon('arrow-up-right')}</a><a href="host-selection.html">${icon('send')}<div><strong>Host Selection Letter <span class="host-count" aria-live="polite" hidden></span></strong><small>Create letters and verify payments</small></div>${icon('arrow-up-right')}</a></section>`
 }
 let countSerial=0
 async function refreshLetterCount(){
  const serial=++countSerial
  try{
-  const {count}=await api('/selection/count')
+  const {count,payments}=await api('/selection/count')
   if(serial!==countSerial)return
   document.querySelectorAll('.letter-count').forEach(el=>{el.textContent=count;el.hidden=count===0})
+  document.querySelectorAll('.host-count').forEach(el=>{
+   el.textContent=payments
+   el.hidden=!payments
+   el.setAttribute('aria-label',payments+' payments awaiting verification')
+  })
+  const table=$('#hostPayments')
+  if(table&&Number(table.dataset.count)!==payments&&!document.querySelector('dialog[open]')&&!table.contains(document.activeElement)){
+   await renderHostLetters()
+  }
  }catch{}
 }
 async function letterLogo(key){
@@ -119,8 +128,8 @@ async function letterDialog(f,m,canAnswer=false,image=null){
  <div class="fields">${field('mail','Email','email','','maxlength="254" autocomplete="email"')}${field('mobile','Phone number','tel','','maxlength="24" autocomplete="tel"')}</div>
  <button class="btn gold mt-3">${paidLetter?'I’ve paid · Submit for verification':'Confirm acceptance'}</button> ${letterAction('cancelAccept','Cancel')}</form>`:''}
  ${m.payer_name?`<section class="payment-review"><strong>Paid from · ${esc(m.payer_name)}</strong><p>${money(m.fee)} · Submitted ${date(m.responded_at)}</p>
- ${m.verified_at?'Payment confirmed · '+date(m.verified_at):canAnswer?'Waiting for the host to confirm receipt. Please do not pay again.':'Check this name and amount against a credit in your bank statement before accepting.'}
- ${!canAnswer&&m.status==='Verifying'?letterAction('verifyPayment','Confirm payment & accept',true):''}</section>`:''}
+ ${m.status==='Rejected'?(canAnswer?'The host rejected this payment. Contact the host before paying again.':'Payment rejected.'):m.verified_at?'Payment confirmed · '+date(m.verified_at):canAnswer?'Waiting for the host to confirm receipt. Please do not pay again.':'Check this name and amount against a credit in your bank statement before accepting.'}
+ ${!canAnswer&&m.status==='Verifying'?letterAction('verifyPayment','Confirm payment & accept',true)+letterAction('rejectPayment','Reject payment'):''}</section>`:''}
  ${canAnswer&&m.status==='Pending'&&needsQR?'<p>Ask the host to add a payment QR before accepting.</p>':''}
  ${!canAnswer&&!image&&m.id?`<div class="actions">${!m.ever_accepted&&!['Accepted','Verifying'].includes(m.status)?letterAction('removeRecipient','Remove player'):''}${letterAction('deleteList','Delete entire list')}</div>`:''}
  <canvas class="paper" aria-label="Selection letter for ${esc(m.player)}"></canvas></div>
@@ -131,14 +140,19 @@ async function letterDialog(f,m,canAnswer=false,image=null){
  letterImage(canvas,f,m,img)
  dialog.querySelector('#dismiss').onclick=()=>dialog.close()
  dialog.querySelector('#downloadLetter').onclick=()=>saveLetter(canvas,m.player+'-'+f.reference)
- const verify=dialog.querySelector('#verifyPayment')
- if(verify)verify.onclick=async()=>{
-  if(!confirm('Confirm you received '+money(m.fee)+' from '+m.payer_name+' and accept '+m.player+'?'))return
-  verify.disabled=true
+ const verify=dialog.querySelector('#verifyPayment'),reject=dialog.querySelector('#rejectPayment')
+ if(verify){
+  verify.onclick=()=>reviewPayment('accept')
+  reject.onclick=()=>reviewPayment('reject')
+ }
+ async function reviewPayment(decision){
+  const accepted=decision==='accept'
+  if(!confirm(accepted?'Confirm you received '+money(m.fee)+' from '+m.payer_name+' and accept '+m.player+'?':'Reject the payment submission for '+m.player+' ('+money(m.fee)+')? The letter will be marked rejected. This does not issue a refund.'))return
+  verify.disabled=reject.disabled=true
   try{
-   await api('/selection/verify/'+m.id,'POST',{expected:m.version})
-   dialog.close();go('host-selection.html','Payment verified · Selection accepted')
-  }catch(e){verify.disabled=false;dialog.querySelector('[role=alert]').textContent=e.message}
+   await api('/selection/verify/'+m.id,'POST',{expected:m.version,decision})
+   dialog.close();go('host-selection.html',accepted?'Payment verified · Selection accepted':'Payment rejected')
+  }catch(e){verify.disabled=reject.disabled=false;dialog.querySelector('[role=alert]').textContent=e.message}
  }
  const qr=dialog.querySelector('#hostQR')
  if(qr&&img.payment_qr){
@@ -238,7 +252,8 @@ function letterRegister(rows,host){
  return `<tr>
  <td><strong>${esc(host?m.player:f.tournament)}</strong>
  <small>${esc(host?f.tournament:f.federation)} · ${esc(f.team)}</small><small>Ref. ${esc(f.reference)}</small>
- <small class="compact">${money(m.fee)} · ${date(f.deadline)}</small></td>
+ <small class="compact">${money(m.fee)} · ${date(f.deadline)}</small>
+ ${host?'<a class="add-members" href="host-selection.html?id='+encodeURIComponent(f.id)+'&amp;add=1">'+icon('person-plus')+' Add players</a>':''}</td>
  <td>${letterStatus(m)}${m.responded_at?'<small>'+date(m.responded_at)+'</small>':m.status==='Pending'&&f.deadline<letterDate()?'<small>Expired</small>':''}</td>
  <td><button type="button" class="btn mini" ${host?'data-review':'data-open'}="${i}" aria-label="Open letter and details for ${esc(m.player)}">Open</button></td>
  <td class="extra">${money(m.fee)}</td><td class="extra">${date(f.deadline)}</td>
@@ -269,20 +284,43 @@ async function selectionPage(){
  if(page==='selection-letters')return inbox()
  const params=new URLSearchParams(location.search)
  if(params.has('new'))return composeLetter()
- if(id&&params.has('edit'))return composeLetter(await api('/selection/hosted/'+encodeURIComponent(id)))
+ if(id&&(params.has('edit')||params.has('add')))return composeLetter(await api('/selection/hosted/'+encodeURIComponent(id)),params.has('add'))
+ await renderHostLetters()
+}
+let hostSerial=0
+async function renderHostLetters(){
+ const serial=++hostSerial
  const groups=await api('/selection/hosted')
  const rows=groups.flatMap(({letters,...batch})=>letters.map(m=>({...m,batch:{...batch,total:letters.length}})))
- main.innerHTML=`<div class="intro"><h1>Host Selection Letter</h1>${link('host-selection.html?new=1','+ Create selection list',true)}</div>
- <div class="letter-row"><h2 class="m-0">Sent letters (${rows.length})</h2>${letterAction('reloadList',icon('arrow-clockwise')+' Refresh')}</div>
- ${letterRegister(rows,true)}`
+ if(serial!==hostSerial)return
+ const payments=rows.filter(m=>m.status==='Verifying').length
+ const query=$('#findLetter')?.value,filter=$('#replyFilter')?.value
+ const heading=`Host Selection Letter <span class="host-count" aria-live="polite" ${payments?'':'hidden'}>${payments}</span>`
+ if($('#hostPayments')){
+  if(document.querySelector('dialog[open]')||$('#hostPayments').contains(document.activeElement))return
+  $('#hostHeading').innerHTML=heading
+  $('#hostPayments').dataset.count=payments
+  $('#hostPayments').innerHTML=letterRegister(rows,true)
+  $('#sentTitle').textContent='Sent letters ('+rows.length+')'
+ }else main.innerHTML=`<div class="intro"><h1 id="hostHeading">${heading}</h1>${link('host-selection.html?new=1','+ Create selection list',true)}</div>
+ <div class="letter-row"><h2 id="sentTitle" class="m-0">Sent letters (${rows.length})</h2>${letterAction('reloadList',icon('arrow-clockwise')+' Refresh')}</div>
+ <div id="hostPayments" data-count="${payments}">${letterRegister(rows,true)}</div>`
  bindRegister(rows,true)
+ if(rows.length&&query!==undefined){
+  $('#findLetter').value=query
+  $('#replyFilter').value=filter
+  $('#replyFilter').onchange()
+ }
  $('#reloadList').onclick=()=>location.reload()
 }
-async function composeLetter(existing){
+async function composeLetter(existing,adding=false){
  const group_id=existing?.id||crypto.randomUUID(),expected=existing?.revision||0
  let fixed=existing?pickLetter(existing,letterFields):{issued:letterDate(),email:user.email,phone:user.phone||''}
  const art=existing?await loadArt(existing):{},files={}
- const rows=existing?existing.letters.map(m=>({...pickLetter(m,memberFields),id:m.id})):[]
+ const sent=existing?existing.letters.map(m=>({...pickLetter(m,memberFields),id:m.id})):[]
+ const previous=adding?sent:[]
+ const rows=adding?[]:sent
+ const selectedAlready=id=>previous.some(r=>r.recipient===id)||rows.some(r=>r.recipient===id)
  const sender='host-selection.html'+(existing?'?id='+group_id:'')
  function step(n){
   main.innerHTML=`<a class="back" href="${sender}">← Hosted letters</a><span class="tag">Host Selection Letter · ${n} of 4</span><h1>${['Federation & tournament','Preview your letter','Select players','Review & send'][n-1]}</h1>
@@ -335,13 +373,13 @@ async function composeLetter(existing){
   $('#previous').onclick=detailsStep;$('#next').onclick=memberStep
  }
  function memberStep(){
-  step(3).innerHTML=`<section class="panel"><label for="findMember">Registered members</label><div class="member-picker"><input id="findMember" role="combobox" aria-controls="found" aria-expanded="true" aria-autocomplete="list" autocomplete="off" type="search" placeholder="Search by name, full email or user ID" maxlength="254">${icon('search')}</div><div id="found" role="listbox" aria-multiselectable="true" aria-label="Registered members"></div><small id="directoryStatus" role="status"></small></section>
+  step(3).innerHTML=`${adding?'<p><strong>'+esc(fixed.tournament)+'</strong> · '+esc(fixed.team)+' · '+esc(fixed.reference)+'<br>'+previous.length+' already sent. Only new players receive a letter.</p>':''}<section class="panel"><label for="findMember">Registered members</label><div class="member-picker"><input id="findMember" role="combobox" aria-controls="found" aria-expanded="true" aria-autocomplete="list" autocomplete="off" type="search" placeholder="Search by name, full email or user ID" maxlength="254">${icon('search')}</div><div id="found" role="listbox" aria-multiselectable="true" aria-label="Registered members"></div><small id="directoryStatus" role="status"></small></section>
   <form class="member-form"><h2 class="mt-4" id="total"></h2><div id="memberRows"></div><div class="actions">${letterAction('previous','Previous')}<button class="btn gold">Next · Review</button></div></form>`
   const search=$('#findMember'),found=$('#found'),table=$('#memberRows')
   function update(){
-   $('#total').textContent=rows.length+' selected · up to 150'
+   $('#total').textContent=rows.length+' selected · '+(150-previous.length)+' available for this step'
    for(const option of found.querySelectorAll('[data-member]')){
-    const selected=rows.some(r=>r.recipient===option.dataset.member)
+    const selected=selectedAlready(option.dataset.member)
     option.disabled=selected
     option.setAttribute('aria-selected',String(selected))
     option.lastElementChild.textContent=selected?'✓ Added':'+ Add'
@@ -364,8 +402,8 @@ async function composeLetter(existing){
    option.scrollIntoView({block:'nearest'})
   }
   function choose(person){
-   if(rows.some(r=>r.recipient===person.id))return
-   if(rows.length>=150)return notice('This list is full.')
+   if(selectedAlready(person.id))return
+   if(rows.length+previous.length>=150)return notice('This list is full.')
    rows.push({recipient:person.id,player:person.full_name,fee:''})
    highlight(null)
    update()
@@ -384,7 +422,7 @@ async function composeLetter(existing){
      option.type='button';option.tabIndex=-1;option.id='member-'+person.id
      option.dataset.member=person.id
      option.setAttribute('role','option')
-     option.disabled=rows.some(r=>r.recipient===person.id)
+     option.disabled=selectedAlready(person.id)
      option.setAttribute('aria-selected',String(option.disabled))
      option.innerHTML='<span><strong>'+esc(person.full_name)+'</strong><small>'+esc(person.id)+'</small></span><span>'+(option.disabled?'✓ Added':'+ Add')+'</span>'
      option.onclick=()=>choose(person)
@@ -425,7 +463,10 @@ async function composeLetter(existing){
    else loadMore()
   }
   loadMore()
-  $('#previous').onclick=previewStep
+  if(adding){
+   $('#previous').textContent='Cancel'
+   $('#previous').onclick=()=>go(sender)
+  }else $('#previous').onclick=previewStep
   update()
   submit(async()=>{
    if(!rows.length)throw Error('Select at least one member.')
@@ -434,13 +475,13 @@ async function composeLetter(existing){
     if(!r.player||r.fee==='')throw Error('Enter a player name and fee for everyone. Use 0 for free.')
     r.fee=Number(r.fee)
    }
-   if(rows.some(r=>r.fee>0)&&!art.payment_qr){detailsStep();notice('Upload your payment QR. Your player list is saved in this form.');return}
+   if(rows.some(r=>r.fee>0)&&!art.payment_qr){if(adding){rows.unshift(...previous.splice(0));adding=false}detailsStep();notice('Upload your payment QR. Your player list is saved in this form.');return}
    reviewStep()
   })
  }
  function reviewStep(){
-  step(4).innerHTML=`<div class="letter-review"><canvas class="paper" aria-label="Sample personalized letter"></canvas><article class="panel"><span class="tag">Shared details</span><h2 class="mt-2">${esc(fixed.federation)}</h2><p>${esc(fixed.address)}<br>${esc(fixed.email)} · ${esc(fixed.phone)}</p><p>Ref. ${esc(fixed.reference)} · ${letterDay(fixed.issued)}</p><h3>${esc(fixed.tournament)}</h3><p>${esc(fixed.team)} · Respond by ${letterDay(fixed.deadline)}</p><p>${expected?'Accepted letters and submitted payments keep their status and fee. Other changed letters return to Pending.':'Letters go directly to the selected Arena OS inboxes. No external email is sent.'}</p></article></div>
-  <h2 class="mt-4">Recipients (${rows.length})</h2>${recipientTable(rows)}<div class="actions">${letterAction('previous','Previous')}${letterAction('finalize',expected?'Finalize changes':'Finalize & send ('+rows.length+')',true)}</div>`
+  step(4).innerHTML=`<div class="letter-review"><canvas class="paper" aria-label="Sample personalized letter"></canvas><article class="panel"><span class="tag">Shared details</span><h2 class="mt-2">${esc(fixed.federation)}</h2><p>${esc(fixed.address)}<br>${esc(fixed.email)} · ${esc(fixed.phone)}</p><p>Ref. ${esc(fixed.reference)} · ${letterDay(fixed.issued)}</p><h3>${esc(fixed.tournament)}</h3><p>${esc(fixed.team)} · Respond by ${letterDay(fixed.deadline)}</p><p>${adding?'Only the new players below will receive letters. Existing replies stay unchanged.':expected?'Accepted letters and submitted payments keep their status and fee. Other changed letters return to Pending.':'Letters go directly to the selected Arena OS inboxes. No external email is sent.'}</p></article></div>
+  <h2 class="mt-4">Recipients (${rows.length})</h2>${recipientTable(rows)}<div class="actions">${letterAction('previous','Previous')}${letterAction('finalize',adding?'Send to new players ('+rows.length+')':expected?'Finalize changes':'Finalize & send ('+rows.length+')',true)}</div>`
   letterImage($('.paper'),fixed,rows[0],art)
   main.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>letterDialog(fixed,rows[b.dataset.review],false,art))
   $('#previous').onclick=memberStep
@@ -448,10 +489,18 @@ async function composeLetter(existing){
    $('#finalize').disabled=true;$('#previous').disabled=true
    try{
     for(const k of artKeys)if(!fixed[k]&&files[k])fixed[k]=(await api('/selection/logo','POST',files[k])).key
-    await api('/selection/send','POST',{group_id,expected,fixed,members:rows.map(m=>pickLetter(m,memberFields))})
-    go('host-selection.html?id='+group_id,expected?'Selection list updated.':'Selection letters delivered.')
+    await api('/selection/send','POST',{group_id,expected,fixed,members:[...previous,...rows].map(m=>pickLetter(m,memberFields))})
+    go('host-selection.html?id='+group_id,adding?'New players added and notified.':expected?'Selection list updated.':'Selection letters delivered.')
    }catch(e){notice(e.message);$('#finalize').disabled=false;$('#previous').disabled=false}
   }
  }
- detailsStep()
+ if(adding&&fixed.deadline>=letterDate()&&art.logo&&art.signature&&art.stamp){
+  memberStep()
+ }else{
+  if(adding){
+   rows.unshift(...previous.splice(0));adding=false
+   notice('Update the deadline or missing images before adding players. Your details are prefilled.')
+  }
+  detailsStep()
+ }
 }
