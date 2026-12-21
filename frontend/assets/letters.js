@@ -118,15 +118,20 @@ async function letterDialog(f,m,canAnswer=false,image=null){
  dialog.innerHTML=`<div class="letter-bar"><strong>${esc(m.player)}</strong>${m.status?letterStatus(m):''}${letterAction('dismiss','Close')}</div>
  <div class="letter-info"><p>${esc(f.team)} · ${esc(f.tournament)} · ${money(m.fee)}</p><small><span id="currentContact">${esc(m.contact_email||'')} ${esc(m.mobile||'')}</span> · Deadline ${letterDay(f.deadline)} IST</small>
  ${canAnswer?'<p class="mt-2">Sent by an Arena OS member. Confirm the federation and any fee independently before paying.</p>':'<small class="d-block">Member ID · '+esc(m.recipient)+'</small>'}
- ${canAnswer&&m.status==='Pending'&&!expired?`<form class="accept-form" hidden><h2>${paidLetter?'Pay '+money(m.fee):'Confirm participation'}</h2>
- ${paidLetter?`<div class="qr-panel"><canvas id="hostQR" aria-label="Host payment QR"></canvas>
- <div><p>Scan in your payment app. Check the payee and enter exactly <strong>${money(m.fee)}</strong>.</p>
- <a id="saveQR" download="payment-qr.png">Download QR</a>
- <p>After paying, enter the name on the account you paid from. The host will check their bank statement.</p></div></div>
- <label>Paying bank account holder’s name<input name="payer" required maxlength="100" autocomplete="off" placeholder="Name only, no account number"></label>`:''}
- <p>Share your email and phone with this host to accept.</p>
+ ${canAnswer&&m.status==='Pending'&&!expired?`<form class="accept-form" hidden>
+ <div class="accept-body">
+ ${paidLetter?`<h2><span>1</span> Pay ${money(m.fee)}</h2>
+ <div class="qr-panel">
+ <button id="zoomQR" type="button" aria-label="Enlarge payment QR" aria-expanded="false"><canvas id="hostQR" aria-label="Host payment QR"></canvas></button>
+ <div><p>Scan to pay the host. Check the payee and amount.</p>
+ <button id="toggleQR" type="button">Enlarge QR</button>
+ <a id="saveQR" download="payment-qr.png">Download QR</a></div></div>
+ <h2><span>2</span> Enter your details</h2>
+ <p>After paying, share these details for host verification.</p>
+ <label>Bank account holder’s name<input name="payer" required maxlength="100" autocomplete="off" placeholder="Name on the paying account"></label>`:'<h2>Confirm participation</h2><p>Share your email and phone with this host to accept.</p>'}
  <div class="fields">${field('mail','Email','email','','maxlength="254" autocomplete="email"')}${field('mobile','Phone number','tel','','maxlength="24" autocomplete="tel"')}</div>
- <button class="btn gold mt-3">${paidLetter?'I’ve paid · Submit for verification':'Confirm acceptance'}</button> ${letterAction('cancelAccept','Cancel')}</form>`:''}
+ </div>
+ <div class="accept-actions">${letterAction('cancelAccept','Back')}<button class="btn gold">${paidLetter?'Submit for verification':'Confirm acceptance'}</button></div></form>`:''}
  ${m.payer_name?`<section class="payment-review"><strong>Paid from · ${esc(m.payer_name)}</strong><p>${money(m.fee)} · Submitted ${date(m.responded_at)}</p>
  ${m.status==='Rejected'?(canAnswer?'The host rejected this payment. Contact the host before paying again.':'Payment rejected.'):m.verified_at?'Payment confirmed · '+date(m.verified_at):canAnswer?'Waiting for the host to confirm receipt. Please do not pay again.':'Check this name and amount against a credit in your bank statement before accepting.'}
  ${!canAnswer&&m.status==='Verifying'?letterAction('verifyPayment','Confirm payment & accept',true)+letterAction('rejectPayment','Reject payment'):''}</section>`:''}
@@ -156,6 +161,14 @@ async function letterDialog(f,m,canAnswer=false,image=null){
  }
  const qr=dialog.querySelector('#hostQR')
  if(qr&&img.payment_qr){
+  const zoom=dialog.querySelector('#zoomQR'),toggle=dialog.querySelector('#toggleQR')
+  zoom.onclick=toggle.onclick=()=>{
+   const expanded=zoom.parentElement.classList.toggle('expanded')
+   zoom.setAttribute('aria-expanded',String(expanded))
+   toggle.textContent=expanded?'Shrink QR':'Enlarge QR'
+   zoom.setAttribute('aria-label',toggle.textContent)
+   zoom.scrollIntoView({block:'nearest'})
+  }
   qr.width=img.payment_qr.width;qr.height=img.payment_qr.height
   qr.getContext('2d').drawImage(img.payment_qr,0,0)
   dialog.querySelector('#saveQR').href=qr.toDataURL('image/png')
@@ -172,8 +185,10 @@ async function letterDialog(f,m,canAnswer=false,image=null){
    answer('Accepted',{mail,mobile,...(paidLetter?{payer:contact.elements.payer.value.trim()}:{})})
   }
   contact.querySelector('#cancelAccept').onclick=()=>{
+   dialog.classList.remove('answering')
    contact.hidden=true
    dialog.querySelector('#acceptLetter').hidden=false
+   dialog.querySelector('#acceptLetter').focus()
    dialog.querySelector('[role=alert]').textContent=''
   }
  }
@@ -198,7 +213,12 @@ async function letterDialog(f,m,canAnswer=false,image=null){
   }catch(e){dialog.querySelector('[role=alert]').textContent=e.message;buttons.forEach(b=>b.disabled=false)}
  }
  if(dialog.querySelector('#acceptLetter')){
-  dialog.querySelector('#acceptLetter').onclick=e=>{e.currentTarget.hidden=true;contact.hidden=false;if(!paidLetter)contact.elements.mail.focus();contact.scrollIntoView({block:'start'})}
+  dialog.querySelector('#acceptLetter').onclick=e=>{e.currentTarget.hidden=true
+   dialog.classList.add('answering')
+   contact.hidden=false
+   contact.querySelector('.accept-body').scrollTop=0
+   if(paidLetter)dialog.querySelector('#zoomQR').focus({preventScroll:true})
+   else contact.elements.mail.focus()}
  }
  if(dialog.querySelector('#rejectLetter'))dialog.querySelector('#rejectLetter').onclick=()=>answer('Rejected')
  dialog.showModal()
