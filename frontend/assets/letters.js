@@ -529,13 +529,94 @@ async function composeLetter(existing,adding=false,trial=null){
     if(!r.player||r.fee==='')throw Error('Enter a player name and fee for everyone. Use 0 for free.')
     r.fee=Number(r.fee)
    }
-   if(rows.some(r=>r.fee>0)&&!art.payment_qr){if(adding){rows.unshift(...previous.splice(0));adding=false}detailsStep();notice('Upload your payment QR. Your player list is saved in this form.');return}
+   if(rows.some(r=>r.fee>0))return chooseQR()
    reviewStep()
   })
  }
+ async function chooseQR(){
+  const box=step(4)
+  box.innerHTML=`<section class="panel"><h2>Confirm the selection fee QR</h2>
+  <p>Check the payee before sending. This choice applies to the letters you’re preparing.</p>
+  <label>Saved payment codes<select id="savedCode"></select></label>
+  <canvas id="qrPreview" class="pay-code" hidden></canvas>
+  <p id="qrState" role="status"></p>
+  <label>Upload a different QR (JPG, PNG or WebP up to 5 MB)<input type="file" id="newCode" accept="image/jpeg,image/png,image/webp"></label>
+  <div class="actions mt-3">${letterAction('backToMembers','Back to players')}${letterAction('useCode','Continue with this QR',true)}</div></section>`
+  const picker=$('#savedCode'),preview=$('#qrPreview'),state=$('#qrState'),upload=$('#newCode'),next=$('#useCode')
+  const codes=new Map()
+  let chosen=null,seq=0
+  next.disabled=true
+  $('#backToMembers').onclick=memberStep
+  function add(key,title){
+   if(!key||codes.has(key))return
+   codes.set(key,title);picker.add(new Option(title,key))
+  }
+  function display(img,key,file){
+   preview.width=img.width;preview.height=img.height
+   preview.getContext('2d').drawImage(img,0,0);preview.hidden=false
+   chosen={img,key,file};next.disabled=false
+   state.textContent=file?'Replacement QR ready.':key===trial?.qr?'This is the trial payment QR. Confirm you also want to use it for selection fees.':'Saved QR ready. No upload needed.'
+  }
+  function reset(){
+   chosen=null;next.disabled=true;preview.hidden=true
+   return ++seq
+  }
+  picker.onchange=async()=>{
+   const task=reset(),key=picker.value
+   upload.value=''
+   if(!key){state.textContent='Choose a saved QR or upload one to collect a fee.';return}
+   state.textContent='Loading QR…'
+   try{
+    const img=await letterLogo(key)
+    if(seq===task)display(img,key,null)
+   }catch{if(seq===task)state.textContent='Could not load this QR. Choose another code or retry.'}
+  }
+  upload.onchange=async()=>{
+   const file=upload.files[0]
+   if(!file)return
+   const task=reset()
+   picker.value=''
+   try{
+    if(file.size>5242880||!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error()
+    const img=await createImageBitmap(file)
+    if(img.width*img.height>24000000)throw Error()
+    if(task===seq)display(img,'',file)
+   }catch{if(task===seq)state.textContent='Choose a readable JPG, PNG or WebP up to 5 MB and 24 megapixels.'}
+  }
+  next.onclick=()=>{
+   if(!chosen)return
+   fixed.payment_qr=chosen.key
+   art.payment_qr=chosen.img
+   if(chosen.file)files.payment_qr=chosen.file
+   else delete files.payment_qr
+   reviewStep()
+  }
+  picker.add(new Option('Choose a saved QR',''))
+  add(fixed.payment_qr,'Current selection QR')
+  add(template?.fixed.payment_qr,'Original selection QR')
+  add(trial?.qr,'This trial’s payment QR')
+  if(art.payment_qr){
+   picker.value=fixed.payment_qr||''
+   display(art.payment_qr,fixed.payment_qr,files.payment_qr)
+  }else if(trial?.qr){
+   picker.value=trial.qr;picker.onchange()
+  }else state.textContent='Checking for saved codes…'
+  const [batches,templates]=await Promise.all([
+   db.from('selection_batches').select('payment_qr,tournament,reference').eq('host_id',user.id).not('payment_qr','is',null).order('updated_at',{ascending:false}),
+   db.from('trial_templates').select('fixed').eq('host_id',user.id)
+  ])
+  if(!box.isConnected)return
+  for(const x of batches.data||[])add(x.payment_qr,x.tournament+' · '+x.reference)
+  for(const x of templates.data||[])add(x.fixed?.payment_qr,x.fixed?.tournament+' · template')
+  if(!chosen&&!seq)state.textContent=codes.size?'Select a saved QR to preview it, or upload a different one.':batches.error||templates.error?'Could not load saved codes. Go back and retry.':'No selection QR saved. Upload one for these paid letters.'
+ }
+
  function reviewStep(){
+  const separate=adding&&(!fixed.payment_qr||fixed.payment_qr!==existing.payment_qr)&&rows.some(r=>r.fee>0)
+  const sendId=separate?crypto.randomUUID():group_id
   step(4).innerHTML=`<div class="letter-review"><canvas class="paper" aria-label="Sample personalized letter"></canvas><article class="panel"><span class="tag">Shared details</span><h2 class="mt-2">${esc(fixed.federation)}</h2><p>${esc(fixed.address)}<br>${esc(fixed.email)} · ${esc(fixed.phone)}</p><p>Ref. ${esc(fixed.reference)} · ${letterDay(fixed.issued)}</p><h3>${esc(fixed.tournament)}</h3><p>${esc(fixed.team)} · Respond by ${letterDay(fixed.deadline)}</p><p>${adding?'Only the new players below will receive letters. Existing replies stay unchanged.':expected?'Accepted letters and submitted payments keep their status and fee. Other changed letters return to Pending.':'Letters go directly to the selected Arena OS inboxes. No external email is sent.'}</p></article></div>
   <h2 class="mt-4">Recipients (${rows.length})</h2>${recipientTable(rows)}<div class="actions">${letterAction('previous','Previous')}${letterAction('finalize',adding?'Send to new players ('+rows.length+')':expected?'Finalize changes':'Finalize & send ('+rows.length+')',true)}</div>`
+  if(separate)$('#stage').insertAdjacentHTML('afterbegin','<p>These new recipients will receive a separate list so existing recipients keep their original payment QR.</p>')
   letterImage($('.paper'),fixed,rows[0],art)
   main.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>letterDialog(fixed,rows[b.dataset.review],false,art))
   $('#previous').onclick=memberStep
@@ -543,8 +624,8 @@ async function composeLetter(existing,adding=false,trial=null){
    $('#finalize').disabled=true;$('#previous').disabled=true
    try{
     for(const k of artKeys)if(!fixed[k]&&files[k])fixed[k]=(await api('/selection/logo','POST',files[k])).key
-    await api('/selection/send','POST',{group_id,expected,fixed,members:[...previous,...rows].map(m=>pickLetter(m,memberFields))})
-    go('host-selection.html?id='+group_id,adding?'New players added and notified.':expected?'Selection list updated.':'Selection letters delivered.')
+    await api('/selection/send','POST',{group_id:sendId,expected:separate?0:expected,fixed,members:(separate?rows:[...previous,...rows]).map(m=>pickLetter(m,memberFields))})
+    go('host-selection.html?id='+sendId,adding?'New players added and notified.':expected?'Selection list updated.':'Selection letters delivered.')
    }catch(e){notice(e.message);$('#finalize').disabled=false;$('#previous').disabled=false}
   }
  }

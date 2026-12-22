@@ -10,11 +10,13 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
  p.on('pageerror',e=>console.error(e.message))
  const origin=process.env.BASE_URL||'http://localhost:3089'
  await p.addInitScript(()=>localStorage.setItem('sb-lwiltnxebivuhyfhkhzs-auth-token',JSON.stringify({access_token:'test',refresh_token:'test',user:{id:'tester'},expires_at:Date.now()/1000+3600})))
- let published,applied,uploads=0,answered=false
+ let deleted=false,sent,published,applied,uploads=0,answered=false
  const letter={id:'letter',player:'Student',status:'Pending',fee:40,version:1}
  const events=['2001','2098'].map((y,i)=>({id:'e'+i,sport:['Football','Tennis'][i],location:['Mumbai','Delhi'][i],tournament_name:'Cup '+y,start_date:y+'-01-01',end_date:y+'-01-02',status:'published',registration_start:y+'-01-01',registration_deadline:y+'-01-01'}))
  await p.route('**/api/**',r=>{
  const path=new URL(r.request().url()).pathname
+ if(path.endsWith('/trials/123')&&r.request().method()==='DELETE')deleted=true
+ if(path.endsWith('/send'))sent=r.request().postDataJSON()
  if(path.endsWith('/answer/letter'))answered=r.request().postDataJSON()
  const json=path.endsWith('/search')?[{id:'tester123',full_name:'Tester'},{id:'other',full_name:'Guest'}]:path.endsWith('/hosted')||path.endsWith('/my-rosters')?[]:path.endsWith('/registered-tournaments')?events:path.endsWith('/logo')?{key:'tester/'+(++uploads)+'.webp'}:path.endsWith('/inbox')?[{...letter,batch:published.letter}]:{id:'tester',full_name:'Test member',email:'tester@example.org',count:2,payments:1}
  return r.fulfill({json})
@@ -65,12 +67,33 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
  assert.equal(uploads,0)
  for(const [name,val] of Object.entries({maps:'https://maps.app.goo.gl/test',deadline:'2030-10-11',due:'2030-10-13',trial_amount:'10'}))await p.fill('[name='+name+']',val)
  await p.click('form button.gold')
- await p.click('summary')
+ await p.waitForSelector('[data-delete-trial]')
+ assert.equal(await p.locator('.applicant').count(),0)
  assert(published&&published.info.qr!==published.letter.payment_qr)
- await p.check('.applicant input')
+ await p.once('dialog',d=>d.dismiss())
+ await p.click('[data-delete-trial]')
+ assert(!deleted)
  await p.click('[data-pick]')
+ await p.click('.roster-person')
  await p.waitForSelector('#findMember')
  assert.equal(await p.inputValue('[data-key=fee]'),'40')
+ await p.click('.member-form button.gold')
+ await p.waitForSelector('#qrPreview')
+ assert.equal(await p.inputValue('#savedCode'),published.letter.payment_qr)
+ const before=uploads
+ if(width>500){
+  await p.setInputFiles('#newCode',pic)
+  await p.getByText('Replacement QR ready.').waitFor()
+ }
+ await p.click('#useCode')
+ await Promise.all([p.waitForResponse('**/api/selection/send'),p.click('#finalize')])
+ assert.equal(uploads,before+(width>500?1:0))
+ assert.equal(sent.fixed.payment_qr===published.letter.payment_qr,width<=500)
+ await p.waitForSelector('[data-delete-trial]')
+ p.once('dialog',d=>d.accept())
+ await Promise.all([p.waitForResponse('**/api/selection/trials/123'),p.click('[data-delete-trial]')])
+ assert(deleted)
+ console.log(width,'delete, cancel and QR tests passed')
  await p.goto(origin+'/host-selection.html')
  await p.click('[data-pick]')
  await p.waitForSelector('#findMember')

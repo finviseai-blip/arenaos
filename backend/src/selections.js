@@ -22,6 +22,20 @@ module.exports=function selections(api,read,fail){
   const input=z.strictObject({term:z.string().trim().max(254).default(''),after_id:z.uuid().nullable().default(null)}).parse(q.body)
   s.json(read(await q.db.rpc('selection_directory',input)))
  })
+ api.delete('/selection/trials/:trial',rate(15),async(q,s)=>{
+  const target=z.uuid().parse(q.params.trial)
+  const {files,receipts}=read(await q.db.rpc('remove_trial',{target}))
+  let cleanupPending=false
+  for(const [bucket,paths] of [['selection-logos',files],['payment-proofs',receipts]]){
+   for(let i=0;i<paths.length;i+=100){
+    const part=paths.slice(i,i+100)
+    const {data,error}=await q.db.storage.from(bucket).remove(part)
+    if(error||data?.length!==part.length)cleanupPending=true
+   }
+  }
+  if(receipts.length&&(await q.db.rpc('finish_trial_cleanup')).error)cleanupPending=true
+  s.json({deleted:true,cleanupPending})
+ })
  api.delete('/selection/letters/:letter',rate(30),async(q,s)=>{
   const letter_id=z.uuid().parse(q.params.letter)
   const input=z.strictObject({expected:z.int().positive(),whole:z.boolean()}).parse(q.body)

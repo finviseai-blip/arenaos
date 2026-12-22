@@ -261,11 +261,10 @@ async function showProof(container,key){
 function trialActions(t,i,host){
  const people=t.trial_applications,expired=t.deadline<letterDate(),fee=Number(t.fee)
  const status=p=>p.status==='Verifying'?'Payment verification pending':esc(p.status)
- if(host)return `<details><summary>Applicants (${people.length}) · ${people.filter(p=>p.status==='Verifying').length} payments pending</summary>
- ${people.map((p,j)=>`<div class="trial-player"><label class="applicant">${p.status==='Accepted'?'<input type="checkbox" value="'+j+'">':''}${esc(p.player)} · ${esc(p.player_id.slice(0,8))} · ${status(p)}</label>
+ if(host)return `${people.map((p,j)=>p.status!=='Verifying'?'':`<div class="trial-player"><strong>${esc(p.player)} · Payment pending</strong>
  ${p.proof?`<details data-receipt="${i}" data-person="${j}"><summary>Payment screenshot</summary><div>Loading…</div>
- ${p.status==='Verifying'?`<p>Check ${money(fee)} against your bank transactions.</p><button class="btn gold" data-review-trial="${i}" data-person="${j}" data-ok="1">Confirm payment</button> <button class="btn danger" data-review-trial="${i}" data-person="${j}">Reject payment</button>`:''}</details>`:''}</div>`).join('')}</details>
- <div class="actions mt-3"><button class="btn gold" data-pick="${i}">Send selection letters</button>${expired?'':'<button class="btn" data-toggle="'+i+'">'+(t.open?'Close':'Reopen')+' applications</button>'}</div>
+ ${p.status==='Verifying'?`<p>Check ${money(fee)} against your bank transactions.</p><button class="btn gold" data-review-trial="${i}" data-person="${j}" data-ok="1">Confirm payment</button> <button class="btn danger" data-review-trial="${i}" data-person="${j}">Reject payment</button>`:''}</details>`:''}</div>`).join('')}
+ <div class="actions mt-3"><button class="btn gold" data-pick="${i}">Send selection letters</button>${expired?'':'<button class="btn" data-toggle="'+i+'">'+(t.open?'Close':'Reopen')+' applications</button>'}<button type="button" class="btn danger" data-delete-trial="${i}">Delete trial</button></div>
  <small>Choose applicants or search other members on the next screen. Reuse this template anytime.</small>`
  if(people.length)return '<strong>'+status(people[0])+'</strong><p>Trial acceptance does not guarantee selection.</p>'
  if(!fee)return '<button class="btn gold" data-apply="'+i+'">Apply for free</button>'
@@ -294,12 +293,16 @@ async function trialBoard(host){
   if(!b||b.disabled)return
   b.disabled=true
   try{
-   const k=b.dataset,t=data[k.pick??k.toggle??k.apply??k.reviewTrial]
-   if(k.pick!==undefined){
-    const selected=[...b.closest('article').querySelectorAll(':checked')].map(el=>t.trial_applications[el.value])
-    if(selected.length>150)throw Error('Send to up to 150 applicants per batch.')
-    return await composeLetter(null,false,{...t,selected})
+   const k=b.dataset,t=data[k.pick??k.toggle??k.apply??k.reviewTrial??k.deleteTrial]
+   if(k.deleteTrial!==undefined){
+    if(!confirm('Permanently delete “'+t.title+'”, its letter template and '+t.trial_applications.length+' application(s), including trial payment screenshots? Already sent letters will remain. This cannot be undone and does not refund payments.'))return
+    const result=await api('/selection/trials/'+encodeURIComponent(t.id),'DELETE')
+    await trialBoard(true)
+    refreshLetterCount()
+    notice(result.cleanupPending?'Trial deleted. Some uploads still need cleanup.':'Trial deleted.')
+    return
    }
+   if(k.pick!==undefined)return await composeLetter(null,false,{...t,selected:[]})
    let result
    if(k.reviewTrial!==undefined){
     const person=t.trial_applications[k.person]
