@@ -7,9 +7,6 @@ const letterFields=['federation','address','email','phone','logo','signature','s
 const memberFields=['recipient','player','fee']
 const pickLetter=(obj,fields)=>Object.fromEntries(fields.map(k=>[k,obj[k]]))
 const letterLogos=new Map()
-function letterShortcuts(){
- return `<section class="letter-links"><a href="selection-letters.html">${icon('envelope-paper')}<div><strong>Selection Letters <span class="letter-count" hidden></span></strong><small>View invitations and respond</small></div>${icon('arrow-up-right')}</a><a href="host-selection.html">${icon('send')}<div><strong>Host Selection Letter <span class="host-count" aria-live="polite" hidden></span></strong><small>Create letters and verify payments</small></div>${icon('arrow-up-right')}</a></section>`
-}
 let countSerial=0
 async function refreshLetterCount(){
  const serial=++countSerial
@@ -303,6 +300,7 @@ function bindRegister(rows,host){
 async function selectionPage(){
  if(page==='selection-letters')return inbox()
  const params=new URLSearchParams(location.search)
+ if(params.get('trial')==='new')return publishTrial()
  if(params.has('new'))return composeLetter()
  if(id&&(params.has('edit')||params.has('add')))return composeLetter(await api('/selection/hosted/'+encodeURIComponent(id)),params.has('add'))
  await renderHostLetters()
@@ -315,7 +313,7 @@ async function renderHostLetters(){
  if(serial!==hostSerial)return
  const payments=rows.filter(m=>m.status==='Verifying').length
  const query=$('#findLetter')?.value,filter=$('#replyFilter')?.value
- const heading=`Host Selection Letter <span class="host-count" aria-live="polite" ${payments?'':'hidden'}>${payments}</span>`
+ const heading=`Manage trials <span class="host-count" aria-live="polite" ${payments?'':'hidden'}>${payments}</span>`
  if($('#hostPayments')){
   if(document.querySelector('dialog[open]')||$('#hostPayments').contains(document.activeElement))return
   $('#hostHeading').innerHTML=heading
@@ -323,8 +321,9 @@ async function renderHostLetters(){
   $('#hostPayments').innerHTML=letterRegister(rows,true)
   $('#sentTitle').textContent='Sent letters ('+rows.length+')'
  }else main.innerHTML=`<div class="intro"><h1 id="hostHeading">${heading}</h1>${link('host-selection.html?new=1','+ Create selection list',true)}</div>
- <div class="letter-row"><h2 id="sentTitle" class="m-0">Sent letters (${rows.length})</h2>${letterAction('reloadList',icon('arrow-clockwise')+' Refresh')}</div>
+ <section id="trialBoard"></section><div class="letter-row"><h2 id="sentTitle" class="m-0">Sent letters (${rows.length})</h2>${letterAction('reloadList',icon('arrow-clockwise')+' Refresh')}</div>
  <div id="hostPayments" data-count="${payments}">${letterRegister(rows,true)}</div>`
+ if($('#trialBoard')&&!$('#trialBoard').childNodes.length)trialBoard(true)
  bindRegister(rows,true)
  if(rows.length&&query!==undefined){
   $('#findLetter').value=query
@@ -333,13 +332,18 @@ async function renderHostLetters(){
  }
  $('#reloadList').onclick=()=>location.reload()
 }
-async function composeLetter(existing,adding=false){
+async function composeLetter(existing,adding=false,trial=null){
  const group_id=existing?.id||crypto.randomUUID(),expected=existing?.revision||0
  let fixed=existing?pickLetter(existing,letterFields):{issued:letterDate(),email:user.email,phone:user.phone||''}
  const art=existing?await loadArt(existing):{},files={}
  const sent=existing?existing.letters.map(m=>({...pickLetter(m,memberFields),id:m.id})):[]
  const previous=adding?sent:[]
  const rows=adding?[]:sent
+ if(trial){
+  fixed.tournament=trial.title
+  fixed.team=trial.team
+  rows.push(...trial.selected.map(p=>({recipient:p.player_id,player:p.player,fee:''})))
+ }
  const selectedAlready=id=>previous.some(r=>r.recipient===id)||rows.some(r=>r.recipient===id)
  const sender='host-selection.html'+(existing?'?id='+group_id:'')
  function step(n){

@@ -132,3 +132,31 @@ form.member-form{max-width:100%}.table-scroll{overflow:auto;border-radius:14px;b
 
 .letter-register .add-members{display:inline-flex;align-items:center;gap:5px;padding:7px 0;color:var(--gold);font-weight:650;font-size:13px}
 .letter-register .add-members:hover{text-decoration:underline}
+.dash-tabs,.dash-items{display:grid;gap:12px;margin-bottom:18px}
+.dash-tabs{grid-template-columns:repeat(3,minmax(0,1fr));padding:6px;border-radius:16px;background:#070c18;border:1px solid #ffffff18}
+.dash-tabs button{position:relative;display:flex;justify-content:center;align-items:center;gap:9px;color:#ccd3e3;background:transparent;font-weight:650;border:none;border-radius:11px;padding:14px 2px;transition:background .18s}
+.dash-tabs button:hover{background:#192338}
+.dash-tabs button[aria-selected=true]{background:var(--gold);color:#101626}
+.dash-tabs button[aria-selected=true] i{color:inherit}
+.dash-tabs span{background:#283653;color:white}
+.dash-items{grid-template-columns:1fr 1fr}
+.dash-items[hidden]{display:none}
+.dash-items a{display:flex;align-items:center;gap:16px;padding:22px;border:1px solid #ffffff1c;border-radius:16px;background:linear-gradient(115deg,#151f34,#101727);transition:border-color .2s,transform .2s}
+.dash-items a:hover{transform:translateY(-2px);border-color:var(--gold)}
+.dash-items i:first-child{background:#f6c66312;padding:9px 13px;border-radius:13px;font-size:21px}
+.dash-items small{display:block;color:var(--soft);margin-top:3px}
+.dash-items i:last-child{margin-left:auto;font-size:14px}
+.trial-copy{white-space:pre-line;overflow-wrap:anywhere}
+#trialBoard article{overflow-wrap:anywhere}
+#trialBoard summary{cursor:pointer;color:var(--gold)}
+#trialBoard .applicant{display:flex;align-items:center;gap:10px;margin:14px 0}
+#trialBoard .applicant input{width:18px;height:18px;accent-color:var(--gold)}
+@media(max-width:700px){
+.dash-tabs{gap:3px;padding:4px}
+.dash-tabs button{flex-direction:column;gap:4px;font-size:clamp(11px,3.3vw,14px);padding:9px 0}
+.dash-tabs i{font-size:18px}
+.dash-tabs span{position:absolute;top:3px;right:4px}
+.dash-items{grid-template-columns:1fr;gap:10px}
+.dash-items a{padding:15px;gap:12px}
+.dash-items small{font-size:13px}
+}

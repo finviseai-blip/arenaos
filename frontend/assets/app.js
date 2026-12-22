@@ -88,7 +88,91 @@ const features=[
  ['collection','View Registered Tournaments','Browse events with teams or find your registered tournaments and ID cards.','registered-tournaments','View tournaments'],
  ['clipboard-check','My Hosted Tournaments','Manage your drafts, registrations and player rosters.','my-tournaments','Manage tournaments']]
 function dashboard(){
- main.innerHTML=`<section class="profile">${/^https:\/\/[a-z0-9.-]+\.googleusercontent\.com\//i.test(user.profile_picture)?`<img src="${esc(user.profile_picture)}" alt="Profile">`:`<span class="avatar">${esc(user.full_name[0].toUpperCase())}</span>`}<div><h1>Welcome, ${esc(user.full_name)}</h1><small>${esc(user.email)}</small></div></section>${letterShortcuts()}<section class="quick-grid" aria-label="Tournaments">${[features[1],features[2],['person-plus','Add Player to Registered Tournament','','add-player'],features[0],features[3]].map(([i,n,d,url])=>`<a href="${url}.html">${icon(i)}<strong>${n}</strong></a>`).join('')}</section>`
+ const sections=[
+ ['Trials','bullseye',[
+ ['envelope-paper','Selection letters','Read and respond to invitations','selection-letters.html','letter-count'],
+ ['person-raised-hand','Apply for trials','Browse open trials and apply','dashboard.html?view=apply']]],
+ ['Tournaments','trophy',[
+ ['collection','My registered tournaments','Teams and player ID cards','registered-tournaments.html?view=mine'],
+ ['calendar-event','Upcoming tournaments','Explore and register a team','join-tournament.html?view=upcoming'],
+ ['person-plus','Add player','Update a registered team','add-player.html'],
+ ['grid','All registered tournaments','View tournaments with entries','registered-tournaments.html']]],
+ ['Host','clipboard-check',[
+ ['megaphone','Host trials','Publish a trial or send letters','host-selection.html?trial=new'],
+ ['people','Manage trials','Applicants, letters and payments','host-selection.html','host-count'],
+ ['plus-circle','Host tournament','Create a new competition','host-tournament.html'],
+ ['sliders','Manage tournaments','Your events and team rosters','my-tournaments.html']]]]
+ const badge=c=>c?'<span hidden class="'+c+'"></span>':''
+ main.innerHTML=`<section class="profile">${/^https:\/\/[a-z0-9.-]+\.googleusercontent\.com\//i.test(user.profile_picture)?`<img src="${esc(user.profile_picture)}" alt="Profile">`:`<span class="avatar">${esc(user.full_name[0].toUpperCase())}</span>`}<div><h1>Welcome, ${esc(user.full_name)}</h1><small>${esc(user.email)}</small></div></section>`+
+ `<div class="dash-tabs" role="tablist" aria-label="Dashboard sections">${sections.map(([name,i],k)=>`<button id="tab${k}" role="tab" aria-controls="part${k}">${icon(i)}${name}${badge(['letter-count','','host-count'][k])}</button>`).join('')}</div>
+ ${sections.map(([name,i,items],k)=>`<section hidden class="dash-items" role="tabpanel" id="part${k}" aria-labelledby="tab${k}">${items.map(([symbol,title,desc,url,c])=>`<a href="${url}">${icon(symbol)}<div><strong>${title} ${badge(c)}</strong><small>${desc}</small></div>${icon('chevron-right')}</a>`).join('')}</section>`).join('')}
+ <section id="trialBoard"></section>`
+ const tabs=[...main.querySelectorAll('[role=tab]')]
+ function activate(n){
+  tabs.forEach((tab,k)=>{
+   tab.setAttribute('aria-selected',k===n)
+   tab.tabIndex=k===n?0:-1
+   $('#part'+k).hidden=k!==n
+  })
+  $('#trialBoard').hidden=n!==0
+ }
+ tabs.forEach((tab,k)=>{
+  tab.onclick=()=>activate(k)
+  tab.onkeydown=e=>{
+   if(!['ArrowLeft','ArrowRight'].includes(e.key))return
+   e.preventDefault()
+   const n=(k+(e.key==='ArrowRight'?1:2))%3
+   tabs[n].focus()
+   activate(n)
+  }
+ })
+ activate(0)
+ if(new URLSearchParams(location.search).get('view')==='apply')trialBoard(false)
+}
+function publishTrial(){
+ main.innerHTML=`<a class="back" href="dashboard.html">← Dashboard</a><div class="intro"><h1>Host trials</h1>${link('host-selection.html?new=1','Send selection letters')}</div>
+ <p>Publish an open call for players, or send letters directly if you already have a shortlist.</p>
+ <form class="panel"><div class="fields">${field('title','Trial / tournament name','text','','maxlength="120"')}${field('team','Team name','text','','maxlength="100"')}${field('venue','Venue','text','','maxlength="180"')}${field('trial_date','Trial date','date','','min="'+letterDate()+'"')}${field('deadline','Last day to apply (IST)','date','','min="'+letterDate()+'"')}</div>
+ ${field('details','Eligibility, timings and instructions','textarea','','maxlength="1200"')}<button class="btn gold mt-3">Publish trial</button></form>`
+ submit(async body=>{
+  if(body.deadline>body.trial_date)throw Error('Applications must close by the trial date.')
+  const {error}=await db.from('trials').insert(body)
+  if(error)throw Error('Could not publish. Check your details and dates.')
+  go('host-selection.html','Trial published.')
+ })
+}
+async function trialBoard(host){
+ const area=$('#trialBoard')
+ area.textContent='Loading trials…'
+ let query=db.from('trials').select('*,trial_applications(player_id,player,applied_at)').order('trial_date')
+ query=host?query.eq('host_id',user.id):query.neq('host_id',user.id).eq('open',true).gte('deadline',letterDate())
+ const {data,error}=await query
+ if(error){area.textContent='Unable to load trials. Please refresh.';return}
+ area.innerHTML=`<div class="intro"><h2>${host?'My trials':'Open trials'}</h2>${host?link('host-selection.html?trial=new','+ Host trial'):''}</div>`+
+ (data.length?data.map((t,i)=>{
+  const applicants=t.trial_applications,expired=t.deadline<letterDate()
+  return `<article class="panel mb-3"><small class="tag">${esc(t.team)} · ${expired?'Expired':t.open?'Open':'Closed'}</small><h2>${esc(t.title)}</h2>
+  <p>${icon('geo-alt')} ${esc(t.venue)} · ${date(t.trial_date)}<br>Apply by ${date(t.deadline)} (IST)</p>
+  <p class="trial-copy">${esc(t.details)}</p>
+  ${host?`<details><summary>Applicants (${applicants.length})</summary>${applicants.map((p,j)=>`<label class="applicant"><input type="checkbox" value="${j}"> ${esc(p.player)} · ${esc(p.player_id.slice(0,8))}</label>`).join('')}
+  ${applicants.length?'<button class="btn gold" data-pick="'+i+'">Create letters for selected players</button>':''}</details>${expired?'':'<button class="btn mt-3" data-toggle="'+i+'">'+(t.open?'Close':'Reopen')+' applications</button>'}`:
+  applicants.length?'<strong>✓ Applied</strong>':'<button class="btn gold" data-apply="'+i+'">Apply now</button>'}</article>`
+ }).join(''):'<p class="panel">'+(host?'Your published trials will appear here.':'No trials are open for applications right now.')+'</p>')
+ area.onclick=async e=>{
+  const b=e.target.closest('button')
+  if(!b)return
+  if(b.dataset.pick!==undefined){
+   const t=data[b.dataset.pick]
+   const selected=[...b.closest('details').querySelectorAll(':checked')].map(el=>t.trial_applications[el.value])
+   if(!selected.length||selected.length>150)return notice('Choose 1 to 150 applicants.')
+   return composeLetter(null,false,{...t,selected})
+  }
+  b.disabled=true
+  const t=data[b.dataset.toggle??b.dataset.apply]
+  const result=host?await db.from('trials').update({open:!t.open}).eq('id',t.id).select('id').single():await db.from('trial_applications').insert({trial_id:t.id})
+  notice(result.error?(result.error.code==='23505'?'Already applied.':'Trial unavailable. Please check again.'):(host?'Trial updated.':'Application submitted.'))
+  await trialBoard(host)
+ }
 }
 function facts(t){
  return `<div class="facts">${Object.entries({'Venue':t.location,'Host':t.host_name,'Starts':date(t.start_date),'Ends':date(t.end_date),'Registration opens':date(t.registration_start),'Deadline':date(t.registration_deadline),'Sport':t.sport,'Format':t.tournament_format,'Players incl. captain':range(t),'Teams':t.registered+' / '+t.maximum_teams,'Available slots':t.maximum_teams-t.registered,'Entry fee':+t.registration_fee?'₹'+t.registration_fee:'Free','Match timings':t.match_timings||'Not specified'}).map(([k,v])=>`<div><small>${k}</small>${esc(v)}</div>`).join('')}</div>`
@@ -106,6 +190,10 @@ async function list(mode){
  const tabs=mode===2?`<div class="actions">${link('registered-tournaments.html','All tournaments',!personal)}${link('registered-tournaments.html?view=mine','My registered tournaments',personal)}</div>${personal?'<p class="mt-3">Open a tournament to download your ID. If a captain registered you, enter the player ID they shared with you. Use the same email as your roster entry.</p><form class="actions mx-0" id="linkPlayer"><label>Player ID<input name="code" required maxlength="15" placeholder="AO-XXXXXXXXXXXX" autocomplete="off"></label><button class="btn gold align-self-end">Link my card</button></form>':''}`:''
 
  const rows=(await api(['/tournaments','/registered-tournaments','/my-tournaments'][mode-1])).filter(t=>!personal||mine[t.id]||teamsFor(t).length)
+ if(mode===1&&new URLSearchParams(location.search).get('view')==='upcoming'){
+  for(let i=rows.length-1;i>=0;i--)if(rows[i].start_date<letterDate())rows.splice(i,1)
+  rows.sort((a,b)=>a.start_date.localeCompare(b.start_date))
+ }
  const filter=(k,n,opts)=>`<select aria-label="${n}" id="${k}"><option value="">${n}</option>${opts.map(o=>'<option>'+esc(o)+'</option>').join('')}</select>`
  const choices=k=>[...new Set(rows.map(t=>t[k]))].sort()
  main.innerHTML=`<div class="intro"><h1>${features[mode][1]}</h1>${mode===3?link('host-tournament.html','+ Host a tournament',true):''}</div><p>${features[mode][2]}</p>${tabs}<section class="filters"><input type="search" placeholder="Search tournaments" aria-label="Search tournaments">${filter('sport','All sports',choices('sport'))}${filter('location','All locations',choices('location'))}${filter('tournament_format','All formats',choices('tournament_format'))}${filter('state','All statuses',choicesStatus())}${filter('sort','Earliest first',['Latest first'])}</section><div class="grid"></div>`
