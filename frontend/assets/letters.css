@@ -160,3 +160,14 @@ form.member-form{max-width:100%}.table-scroll{overflow:auto;border-radius:14px;b
 .dash-items a{padding:15px;gap:12px}
 .dash-items small{font-size:13px}
 }
+.fee-box{margin:20px 0;padding:16px;background:#0b1020;border:1px solid #ffffff20;border-radius:14px}
+.fee-box h3{font-size:18px;color:var(--gold)}
+.fee-box fieldset[hidden]{display:none}
+.fee-box select{margin-bottom:10px}
+.proof-image{display:block;width:auto;max-width:100%;max-height:65vh;margin:12px auto;object-fit:contain}
+.trial-player{padding:12px 0;border-bottom:1px solid #ffffff20}
+.pay-code{display:block;width:min(190px,100%);margin:12px auto}
+.pay-code[hidden]{display:none}
+summary{color:var(--gold)}
+.filters:has(#period){grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:700px){.filters:has(#period){grid-template-columns:repeat(2,minmax(0,1fr))}}

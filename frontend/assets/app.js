@@ -85,7 +85,7 @@ function auth(signup){
 const features=[
  ['trophy','Host a Tournament','Set the rules, upload your poster and open team registrations.','host-tournament','Create tournament'],
  ['people','Join a Tournament','Find a competition and register your team.','join-tournament','Explore tournaments'],
- ['collection','View Registered Tournaments','Browse events with teams or find your registered tournaments and ID cards.','registered-tournaments','View tournaments'],
+ ['collection','My registered tournaments','Find the tournaments you’ve joined.','registered-tournaments','View tournaments'],
  ['clipboard-check','My Hosted Tournaments','Manage your drafts, registrations and player rosters.','my-tournaments','Manage tournaments']]
 function dashboard(){
  const sections=[
@@ -93,12 +93,11 @@ function dashboard(){
  ['envelope-paper','Selection letters','Read and respond to invitations','selection-letters.html','letter-count'],
  ['person-raised-hand','Apply for trials','Browse open trials and apply','dashboard.html?view=apply']]],
  ['Tournaments','trophy',[
- ['collection','My registered tournaments','Teams and player ID cards','registered-tournaments.html?view=mine'],
+ ['collection','My registered tournaments','Your past and upcoming events','registered-tournaments.html?view=mine'],
  ['calendar-event','Upcoming tournaments','Explore and register a team','join-tournament.html?view=upcoming'],
- ['person-plus','Add player','Update a registered team','add-player.html'],
- ['grid','All registered tournaments','View tournaments with entries','registered-tournaments.html']]],
+ ['person-plus','Add player','Update a registered team','add-player.html']]],
  ['Host','clipboard-check',[
- ['megaphone','Host trials','Publish a trial or send letters','host-selection.html?trial=new'],
+ ['megaphone','Host trials','Trial details and letter template','host-selection.html?trial=new'],
  ['people','Manage trials','Applicants, letters and payments','host-selection.html','host-count'],
  ['plus-circle','Host tournament','Create a new competition','host-tournament.html'],
  ['sliders','Manage tournaments','Your events and team rosters','my-tournaments.html']]]]
@@ -129,51 +128,114 @@ function dashboard(){
  activate(0)
  if(new URLSearchParams(location.search).get('view')==='apply')trialBoard(false)
 }
+const pictureInput=(key,title)=>`<label>${title}<input type="file" name="${key}" required accept="image/jpeg,image/png,image/webp"></label>`
+function feeInputs(k,title){
+ return `<section class="fee-box"><h3>${title}</h3><label>Fee type<select name="${k}_type"><option value="free">Free</option><option value="paid">Paid</option></select></label><fieldset hidden disabled class="fields">${field(k+'_amount','Amount (INR)','number','','min="0.01" max="9999999999.99" step="0.01"')}${pictureInput(k+'_qr',title+' QR')}</fieldset></section>`
+}
 function publishTrial(){
- main.innerHTML=`<a class="back" href="dashboard.html">← Dashboard</a><div class="intro"><h1>Host trials</h1>${link('host-selection.html?new=1','Send selection letters')}</div>
- <p>Publish an open call for players, or send letters directly if you already have a shortlist.</p>
- <form class="panel"><div class="fields">${field('title','Trial / tournament name','text','','maxlength="120"')}${field('team','Team name','text','','maxlength="100"')}${field('venue','Venue','text','','maxlength="180"')}${field('trial_date','Trial date','date','','min="'+letterDate()+'"')}${field('deadline','Last day to apply (IST)','date','','min="'+letterDate()+'"')}</div>
- ${field('details','Eligibility, timings and instructions','textarea','','maxlength="1200"')}<button class="btn gold mt-3">Publish trial</button></form>`
- submit(async body=>{
-  if(body.deadline>body.trial_date)throw Error('Applications must close by the trial date.')
-  const {error}=await db.from('trials').insert(body)
-  if(error)throw Error('Could not publish. Check your details and dates.')
-  go('host-selection.html','Trial published.')
+ main.innerHTML=`<a class="back" href="dashboard.html">← Dashboard</a><h1>Host trials</h1>
+ <p>Publish the trial now. Choose recipients and send letters later, as often as needed.</p>
+ <form><section class="panel"><h2>1 · Trial details</h2><div class="fields">${field('title','Trial / tournament name','text','','maxlength="120"')}${field('team','Team name','text','','maxlength="100"')}${field('venue','Full address','text','','maxlength="180"')}${field('maps','Google Maps link','url')}${field('trial_date','Trial date','date','','min="'+letterDate()+'"')}${field('deadline','Last day to apply (IST)','date','','min="'+letterDate()+'"')}</div>
+ ${field('details','Eligibility, timings and instructions','textarea','','maxlength="1200"')}${feeInputs('trial','Trial fee')}</section>
+ <section class="panel mt-3"><h2>2 · Selection letter</h2><p>We’ll reuse the tournament and team above. You can update the dates before sending.</p>
+ <div class="fields">${field('federation','Federation name','text','','maxlength="100"')}${field('reference','Reference number','text','','maxlength="60"')}${field('address','Registered office address','text','','maxlength="180"')}${field('phone','Federation phone','tel',user.phone||'','pattern="[+0-9 ()\\-]{7,24}"')}${field('email','Official email','email',user.email,'maxlength="160"')}${field('issued','Letter date','date',letterDate())}${field('due','Last day to accept (IST)','date','','min="'+letterDate()+'"')}${pictureInput('logo','Federation logo')}${pictureInput('signature','Signature')}${pictureInput('stamp','Official stamp')}</div>
+ ${feeInputs('letter','Selection letter fee')}<small>Use a separate QR upload for each paid stage. Images up to 5 MB.</small>
+ <div class="actions mt-3"><button class="btn gold">Publish trial & save template</button></div></section></form>`
+ for(const select of main.querySelectorAll('.fee-box select')){
+  select.onchange=()=>{const box=select.closest('section').querySelector('fieldset');box.hidden=box.disabled=select.value==='free'}
+ }
+ submit(async b=>{
+  for(const k in b)if(typeof b[k]==='string'&&!(b[k]=b[k].trim()))throw Error('Complete all fields.')
+  if(b.deadline>b.trial_date||b.due<b.trial_date||b.issued>b.due)throw Error('Check the application, trial and acceptance dates.')
+  if(!/^https:\/\/(maps\.app\.goo\.gl\/|goo\.gl\/maps\/|(www\.)?google\.com\/maps|maps\.google\.com\/)/.test(b.maps))throw Error('Enter a Google Maps link starting with https://.')
+  const upload=async f=>f?(await api('/selection/logo','POST',f)).key:null
+  const info={...pickLetter(b,['title','team','venue','maps','details','deadline','trial_date']),fee:Number(b.trial_amount||0),qr:await upload(b.trial_qr)}
+  const letter={...pickLetter(b,['federation','reference','phone','email','issued','address','team']),tournament:b.title,deadline:b.due,payment_qr:await upload(b.letter_qr)}
+  for(const k of ['logo','signature','stamp'])letter[k]=await upload(b[k])
+  const {error}=await db.rpc('publish_trial',{info,letter,price:Number(b.letter_amount||0)})
+  if(error)throw Error('Could not publish trial. Check the dates, fees and images.')
+  go('host-selection.html','Trial published. Template saved. No letters sent.')
  })
+}
+async function uploadProof(file,kind,target){
+ if(!file||!file.size||file.size>5242880||!['image/png','image/webp','image/jpeg'].includes(file.type))throw Error('Choose a JPG, PNG or WebP screenshot up to 5 MB.')
+ const img=await createImageBitmap(file)
+ const c=document.createElement('canvas'),scale=Math.min(1,2200/Math.max(img.width,img.height))
+ c.width=img.width*scale;c.height=img.height*scale
+ c.getContext('2d').drawImage(img,0,0,c.width,c.height);img.close()
+ const blob=await new Promise(resolve=>c.toBlob(resolve,'image/webp',.92))
+ const key=user.id+'/'+kind+'/'+target+'/'+crypto.randomUUID()+'.webp'
+ if(!blob||blob.type!=='image/webp'||(await db.storage.from('payment-proofs').upload(key,blob)).error)throw Error('Could not upload payment screenshot. Please retry.')
+ return key
+}
+async function showProof(container,key){
+ const {data,error}=await db.storage.from('payment-proofs').download(key)
+ if(error){container.textContent='Could not load screenshot. Refresh before verifying.';return}
+ const image=new Image()
+ image.alt='Payment screenshot';image.className='proof-image'
+ image.onload=()=>URL.revokeObjectURL(image.src)
+ image.src=URL.createObjectURL(data);container.replaceChildren(image)
+}
+function trialActions(t,i,host){
+ const people=t.trial_applications,expired=t.deadline<letterDate(),fee=Number(t.fee)
+ const status=p=>p.status==='Verifying'?'Payment verification pending':esc(p.status)
+ if(host)return `<details><summary>Applicants (${people.length}) · ${people.filter(p=>p.status==='Verifying').length} payments pending</summary>
+ ${people.map((p,j)=>`<div class="trial-player"><label class="applicant">${p.status==='Accepted'?'<input type="checkbox" value="'+j+'">':''}${esc(p.player)} · ${esc(p.player_id.slice(0,8))} · ${status(p)}</label>
+ ${p.proof?`<details data-receipt="${i}" data-person="${j}"><summary>Payment screenshot</summary><div>Loading…</div>
+ ${p.status==='Verifying'?`<p>Check ${money(fee)} against your bank transactions.</p><button class="btn gold" data-review-trial="${i}" data-person="${j}" data-ok="1">Confirm payment</button> <button class="btn danger" data-review-trial="${i}" data-person="${j}">Reject payment</button>`:''}</details>`:''}</div>`).join('')}</details>
+ <div class="actions mt-3"><button class="btn gold" data-pick="${i}">Send selection letters</button>${expired?'':'<button class="btn" data-toggle="'+i+'">'+(t.open?'Close':'Reopen')+' applications</button>'}</div>
+ <small>Tick accepted applicants above or search any member in the next step. Reuse this template anytime.</small>`
+ if(people.length)return '<strong>'+status(people[0])+'</strong><p>Trial acceptance does not guarantee selection.</p>'
+ if(!fee)return '<button class="btn gold" data-apply="'+i+'">Apply for free</button>'
+ return `<details data-pay="${i}"><summary>Apply · Pay ${money(fee)}</summary><p>Verify the host and payee before paying. Trial payment does not guarantee selection.</p><canvas class="pay-code" hidden></canvas>${pictureInput('receipt','Payment screenshot (up to 5 MB)')}<button class="btn gold mt-2" data-apply="${i}">Submit for verification</button></details>`
 }
 async function trialBoard(host){
  const area=$('#trialBoard')
  area.textContent='Loading trials…'
- let query=db.from('trials').select('*,trial_applications(player_id,player,applied_at)').order('trial_date')
- query=host?query.eq('host_id',user.id):query.neq('host_id',user.id).eq('open',true).gte('deadline',letterDate())
+ let query=db.from('trials').select('*,trial_applications(player_id,player,applied_at,status,proof)'+(host?',trial_templates(fixed,fee)':'')).order('trial_date')
+ query=host?query.eq('host_id',user.id):query.neq('host_id',user.id)
  const {data,error}=await query
  if(error){area.textContent='Unable to load trials. Please refresh.';return}
- area.innerHTML=`<div class="intro"><h2>${host?'My trials':'Open trials'}</h2>${host?link('host-selection.html?trial=new','+ Host trial'):''}</div>`+
- (data.length?data.map((t,i)=>{
-  const applicants=t.trial_applications,expired=t.deadline<letterDate()
-  return `<article class="panel mb-3"><small class="tag">${esc(t.team)} · ${expired?'Expired':t.open?'Open':'Closed'}</small><h2>${esc(t.title)}</h2>
-  <p>${icon('geo-alt')} ${esc(t.venue)} · ${date(t.trial_date)}<br>Apply by ${date(t.deadline)} (IST)</p>
-  <p class="trial-copy">${esc(t.details)}</p>
-  ${host?`<details><summary>Applicants (${applicants.length})</summary>${applicants.map((p,j)=>`<label class="applicant"><input type="checkbox" value="${j}"> ${esc(p.player)} · ${esc(p.player_id.slice(0,8))}</label>`).join('')}
-  ${applicants.length?'<button class="btn gold" data-pick="'+i+'">Create letters for selected players</button>':''}</details>${expired?'':'<button class="btn mt-3" data-toggle="'+i+'">'+(t.open?'Close':'Reopen')+' applications</button>'}`:
-  applicants.length?'<strong>✓ Applied</strong>':'<button class="btn gold" data-apply="'+i+'">Apply now</button>'}</article>`
- }).join(''):'<p class="panel">'+(host?'Your published trials will appear here.':'No trials are open for applications right now.')+'</p>')
+ area.innerHTML=`<div class="intro"><h2>${host?'My trials':'Trials & applications'}</h2>${host?link('host-selection.html?trial=new','+ Host trial'):''}</div>`+
+ (data.length?data.map((t,i)=>`<article class="panel mb-3"><small class="tag">${esc(t.team)} · ${t.deadline<letterDate()?'Expired':t.open?'Open':'Closed'} · ${+t.fee?money(t.fee):'Free'}</small><h2>${esc(t.title)}</h2>
+ <p>${icon('geo-alt')} ${esc(t.venue)} · ${date(t.trial_date)} ${t.maps?link(t.maps,'View map'):''}<br>Apply by ${date(t.deadline)} (IST)</p>
+ <p class="trial-copy">${esc(t.details)}</p>${trialActions(t,i,host)}</article>`).join(''):'<p class="panel">No trials yet.</p>')
+ for(const d of area.querySelectorAll('[data-receipt]'))d.ontoggle=()=>{if(d.open)showProof(d.querySelector('div'),data[d.dataset.receipt].trial_applications[d.dataset.person].proof)}
+ for(const d of area.querySelectorAll('[data-pay]'))d.ontoggle=async()=>{
+  if(!d.open)return
+  try{const img=await letterLogo(data[d.dataset.pay].qr),c=d.querySelector('canvas')
+  c.width=img.width;c.height=img.height;c.getContext('2d').drawImage(img,0,0);c.hidden=false}
+  catch{notice('Unable to load QR. Refresh before paying.')}
+ }
  area.onclick=async e=>{
   const b=e.target.closest('button')
-  if(!b)return
-  if(b.dataset.pick!==undefined){
-   const t=data[b.dataset.pick]
-   const selected=[...b.closest('details').querySelectorAll(':checked')].map(el=>t.trial_applications[el.value])
-   if(!selected.length||selected.length>150)return notice('Choose 1 to 150 applicants.')
-   return composeLetter(null,false,{...t,selected})
-  }
+  if(!b||b.disabled)return
   b.disabled=true
-  const t=data[b.dataset.toggle??b.dataset.apply]
-  const result=host?await db.from('trials').update({open:!t.open}).eq('id',t.id).select('id').single():await db.from('trial_applications').insert({trial_id:t.id})
-  notice(result.error?(result.error.code==='23505'?'Already applied.':'Trial unavailable. Please check again.'):(host?'Trial updated.':'Application submitted.'))
-  await trialBoard(host)
+  try{
+   const k=b.dataset,t=data[k.pick??k.toggle??k.apply??k.reviewTrial]
+   if(k.pick!==undefined){
+    const selected=[...b.closest('article').querySelectorAll(':checked')].map(el=>t.trial_applications[el.value])
+    if(selected.length>150)throw Error('Send to up to 150 applicants per batch.')
+    return await composeLetter(null,false,{...t,selected})
+   }
+   let result
+   if(k.reviewTrial!==undefined){
+    const person=t.trial_applications[k.person]
+    if(!confirm((k.ok?'Approve':'Reject')+' payment for '+person.player+'?'))return
+    result=await db.rpc('review_trial',{event_id:t.id,member_id:person.player_id,approve:!!k.ok})
+   }else if(host)result=await db.from('trials').update({open:!t.open}).eq('id',t.id).select('id').single()
+   else{
+    const proof=+t.fee?await uploadProof(b.closest('details').querySelector('input').files[0],'trial',t.id):null
+    result=await db.from('trial_applications').insert({trial_id:t.id,proof})
+   }
+   if(result.error)throw Error(result.error.code==='23505'?'Already applied.':'Trial unavailable. Refresh and try again.')
+   notice(host?'Trial updated.':+t.fee?'Payment verification pending':'Trial application accepted.')
+   await trialBoard(host)
+   refreshLetterCount()
+  }catch(err){notice(err.message)}finally{b.disabled=false}
  }
 }
+
 function facts(t){
  return `<div class="facts">${Object.entries({'Venue':t.location,'Host':t.host_name,'Starts':date(t.start_date),'Ends':date(t.end_date),'Registration opens':date(t.registration_start),'Deadline':date(t.registration_deadline),'Sport':t.sport,'Format':t.tournament_format,'Players incl. captain':range(t),'Teams':t.registered+' / '+t.maximum_teams,'Available slots':t.maximum_teams-t.registered,'Entry fee':+t.registration_fee?'₹'+t.registration_fee:'Free','Match timings':t.match_timings||'Not specified'}).map(([k,v])=>`<div><small>${k}</small>${esc(v)}</div>`).join('')}</div>`
 }
@@ -184,11 +246,10 @@ async function entries(){
  return data
 }
 async function list(mode){
- const personal=mode===2&&new URLSearchParams(location.search).get('view')==='mine'
+ const personal=mode===2
  const [mine,rosters]=mode===2?await Promise.all([entries(),api('/my-rosters')]):[{},[]]
  const teamsFor=t=>rosters.filter(b=>b.event_id===t.id)
- const tabs=mode===2?`<div class="actions">${link('registered-tournaments.html','All tournaments',!personal)}${link('registered-tournaments.html?view=mine','My registered tournaments',personal)}</div>${personal?'<p class="mt-3">Open a tournament to download your ID. If a captain registered you, enter the player ID they shared with you. Use the same email as your roster entry.</p><form class="actions mx-0" id="linkPlayer"><label>Player ID<input name="code" required maxlength="15" placeholder="AO-XXXXXXXXXXXX" autocomplete="off"></label><button class="btn gold align-self-end">Link my card</button></form>':''}`:''
-
+ const tabs=personal?`<details class="mb-3"><summary>Link a tournament with a player ID (optional)</summary><p>If a teammate registered you, use the player ID they sent and the email on their roster.</p><form class="actions mx-0" id="linkPlayer"><label>Player ID<input name="code" required maxlength="15" placeholder="AO-XXXXXXXXXXXX"></label><button class="btn gold align-self-end">Link tournament</button></form></details>`:''
  const rows=(await api(['/tournaments','/registered-tournaments','/my-tournaments'][mode-1])).filter(t=>!personal||mine[t.id]||teamsFor(t).length)
  if(mode===1&&new URLSearchParams(location.search).get('view')==='upcoming'){
   for(let i=rows.length-1;i>=0;i--)if(rows[i].start_date<letterDate())rows.splice(i,1)
@@ -196,11 +257,11 @@ async function list(mode){
  }
  const filter=(k,n,opts)=>`<select aria-label="${n}" id="${k}"><option value="">${n}</option>${opts.map(o=>'<option>'+esc(o)+'</option>').join('')}</select>`
  const choices=k=>[...new Set(rows.map(t=>t[k]))].sort()
- main.innerHTML=`<div class="intro"><h1>${features[mode][1]}</h1>${mode===3?link('host-tournament.html','+ Host a tournament',true):''}</div><p>${features[mode][2]}</p>${tabs}<section class="filters"><input type="search" placeholder="Search tournaments" aria-label="Search tournaments">${filter('sport','All sports',choices('sport'))}${filter('location','All locations',choices('location'))}${filter('tournament_format','All formats',choices('tournament_format'))}${filter('state','All statuses',choicesStatus())}${filter('sort','Earliest first',['Latest first'])}</section><div class="grid"></div>`
+ main.innerHTML=`<div class="intro"><h1>${features[mode][1]}</h1>${mode===3?link('host-tournament.html','+ Host a tournament',true):''}</div><p>${features[mode][2]}</p>${tabs}<section class="filters"><input type="search" placeholder="Search tournaments" aria-label="Search tournaments">${filter('sport','All sports',choices('sport'))}${filter('location','All locations',choices('location'))}${personal?filter('period','All dates',['Upcoming','Ongoing','Past']):''+filter('tournament_format','All formats',choices('tournament_format'))+filter('state','All statuses',choicesStatus())+filter('sort','Earliest first',['Latest first'])}</section><div class="grid"></div>`
  function choicesStatus(){return [...new Set(rows.map(status))]}
  function render(){
- const matches=rows.filter(t=>t.tournament_name.toLowerCase().includes($('.filters input').value.trim().toLowerCase())&&['sport','location','tournament_format','state'].every(k=>!$('#'+k).value||$('#'+k).value===(k==='state'?status(t):t[k])))
- if($('#sort').value)matches.reverse()
+ const matches=rows.filter(t=>t.tournament_name.toLowerCase().includes($('.filters input').value.trim().toLowerCase())&&(!personal||!$('#period').value||$('#period').value===(t.end_date<letterDate()?'Past':t.start_date>letterDate()?'Upcoming':'Ongoing'))&&(personal?['sport','location']:['sport','location','tournament_format','state']).every(k=>!$('#'+k).value||$('#'+k).value===(k==='state'?status(t):t[k])))
+ if($('#sort')?.value)matches.reverse()
  $('.grid').innerHTML=matches.map(t=>`<article class="tile">${poster(t)}<h2>${esc(t.tournament_name)}</h2><p class="summary">${esc(t.description)}</p>${facts(t)}${teamsFor(t).map(rosterLink).join("")}<div class="actions mt-auto">${link(details(t),'View details',!mine[t.id])}${mine[t.id]?link(details(t)+'#cards','My player ID',true):''}${t.host_user_id===user.id?link(details(t)+'#manage','Manage'):''}</div></article>`).join('')||'<p class="panel">'+(rows.length?'No matching tournaments.':personal?'No tournaments linked yet.':mode===3?'Your tournaments will appear here.':mode===2?'No published tournaments have received registrations yet.':'No tournaments have been published yet.')+'</p>'
  }
  $('.filters').oninput=render;render()

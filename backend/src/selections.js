@@ -12,7 +12,7 @@ const fixed=z.strictObject({
 const member=z.strictObject({recipient:z.uuid(),player:text(100),fee:z.number().min(0).max(9999999999.99).multipleOf(0.01)})
 const send=z.strictObject({group_id:z.uuid(),expected:z.int().min(0),fixed,members:z.array(member).min(1).max(150)})
 const answer=z.discriminatedUnion('decision',[
- z.strictObject({expected:z.int().positive(),decision:z.literal('Accepted'),payer:text(100).optional(),mail:z.email().max(254),mobile:z.string().regex(/^[+]?[0-9]{7,15}$/)}),
+ z.strictObject({expected:z.int().positive(),decision:z.literal('Accepted'),screenshot:z.string().max(180).optional(),payer:text(100).optional(),mail:z.email().max(254),mobile:z.string().regex(/^[+]?[0-9]{7,15}$/)}),
  z.strictObject({expected:z.int().positive(),decision:z.literal('Rejected')})
 ])
 
@@ -51,12 +51,13 @@ module.exports=function selections(api,read,fail){
   s.json({id:read(result)})
  })
  api.get('/selection/count',async(q,s)=>{
-  const [result,hosted]=await Promise.all([
+  const [result,hosted,trials]=await Promise.all([
    q.db.from('selection_letters').select('id,selection_batches!inner(deadline)',{count:'exact',head:true}).eq('recipient',q.uid).eq('status','Pending').gte('selection_batches.deadline',new Date(Date.now()+19800000).toISOString().slice(0,10)),
-   q.db.from('selection_letters').select('id',{count:'exact',head:true}).eq('host_id',q.uid).eq('status','Verifying')
+   q.db.from('selection_letters').select('id',{count:'exact',head:true}).eq('host_id',q.uid).eq('status','Verifying'),
+   q.db.from('trial_applications').select('trial_id,trials!inner(host_id)',{head:true,count:'exact'}).eq('trials.host_id',q.uid).eq('status','Verifying')
   ])
-  read(result);read(hosted)
-  s.json({count:result.count,payments:hosted.count})
+  read(result);read(hosted);read(trials)
+  s.json({count:result.count,payments:hosted.count,trialReviews:trials.count})
  })
  async function all(query){
   const rows=[]
@@ -80,6 +81,6 @@ module.exports=function selections(api,read,fail){
  })
  api.post('/selection/answer/:letter',async(q,s)=>{
   const data=answer.parse(q.body)
-  s.json({status:read(await q.db.rpc('answer_selection',{payer:null,mail:null,mobile:null,letter_id:z.uuid().parse(q.params.letter),...data}))})
+  s.json({status:read(await q.db.rpc('respond_letter',{screenshot:null,payer:null,mail:null,mobile:null,letter_id:z.uuid().parse(q.params.letter),...data}))})
  })
 }
