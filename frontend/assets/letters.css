@@ -171,3 +171,13 @@ form.member-form{max-width:100%}.table-scroll{overflow:auto;border-radius:14px;b
 summary{color:var(--gold)}
 .filters:has(#period){grid-template-columns:repeat(4,minmax(0,1fr))}
 @media(max-width:700px){.filters:has(#period){grid-template-columns:repeat(2,minmax(0,1fr))}}
+.trial-errors{padding:16px;border:1px solid #eb8e82;background:#301f2b;border-radius:12px;margin-bottom:18px;scroll-margin:80px}
+.trial-errors button{background:none;border:0;display:block;text-align:left;margin:8px 0;padding:0;color:#ffb6aa;overflow-wrap:anywhere}
+.field-problem{display:block;color:#ffb6aa;margin-top:6px;overflow-wrap:anywhere}
+form [aria-invalid=true]{border-color:#eb8e82}
+#trialRoster{max-height:330px;overflow:auto}
+.roster-person{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:12px;text-align:left;background:#101a2c;color:inherit;border:1px solid #ffffff22;border-radius:10px;margin-bottom:6px;overflow-wrap:anywhere}
+.roster-person span:last-child{color:var(--gold);flex:none;font-size:13px}
+.roster-person[aria-pressed=true]{background:#302a21;border-color:var(--gold)}
+.roster-person:disabled span:last-child{color:var(--soft)}
+@media(max-width:520px){.roster-person{flex-wrap:wrap}}

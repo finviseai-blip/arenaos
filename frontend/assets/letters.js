@@ -392,7 +392,7 @@ async function composeLetter(existing,adding=false,trial=null){
   submit(async({logo,signature,stamp,payment_qr,...values})=>{
    for(const k in values){values[k]=values[k].trim();if(!values[k])throw Error('Complete all federation and tournament details.')}
    if(loading||artKeys.some(k=>k!=='payment_qr'&&!art[k]))throw Error('Choose a logo, signature and stamp.')
-   if(values.issued>values.deadline)throw Error('Issue date must be on or before the deadline.')
+   if(values.issued>values.deadline)throw Error('Issue date ('+date(values.issued)+') is after the acceptance deadline ('+date(values.deadline)+'). Set the deadline to '+date(values.issued)+' or later.')
    fixed={...fixed,...values}
    previewStep()
   })
@@ -403,10 +403,27 @@ async function composeLetter(existing,adding=false,trial=null){
   $('#previous').onclick=detailsStep;$('#next').onclick=memberStep
  }
  function memberStep(){
-  step(3).innerHTML=`${template?'<h2>'+esc(trial.title)+'</h2><p>Search members to invite additional players. Only the people listed below will receive this letter.</p>':''}${adding?'<p><strong>'+esc(fixed.tournament)+'</strong> · '+esc(fixed.team)+' · '+esc(fixed.reference)+'<br>'+previous.length+' already sent. Only new players receive a letter.</p>':''}<section class="panel"><label for="findMember">Registered members</label><div class="member-picker"><input id="findMember" role="combobox" aria-controls="found" aria-expanded="true" aria-autocomplete="list" autocomplete="off" type="search" placeholder="Search by name, full email or user ID" maxlength="254">${icon('search')}</div><div id="found" role="listbox" aria-multiselectable="true" aria-label="Registered members"></div><small id="directoryStatus" role="status"></small></section>
+  const applicants=trial?.trial_applications||[],registered=new Set(applicants.map(p=>p.player_id))
+  const roster=trial?`<section class="panel mb-3"><h2>${esc(trial.title)} · Registered players (${applicants.length})</h2>
+  <p>${applicants.length?'Select accepted applicants to receive a letter.':'No applications yet. You can invite other members below.'}</p>
+  <div id="trialRoster">${applicants.map((p,j)=>`<button type="button" class="roster-person" data-person="${j}" ${p.status==='Accepted'?'':'disabled'}><span><strong>${esc(p.player)}</strong><small> · ${esc(p.player_id.slice(0,8))}</small></span><span>${p.status==='Verifying'?'Payment pending':p.status==='Rejected'?'Rejected':'+ Add'}</span></button>`).join('')}</div></section>`:''
+  step(3).innerHTML=`${roster}${adding?'<p><strong>'+esc(fixed.tournament)+'</strong> · '+esc(fixed.team)+' · '+esc(fixed.reference)+'<br>'+previous.length+' already sent. Only new players receive a letter.</p>':''}<section class="panel"><label for="findMember">${trial?"Search other members who did not apply":"Registered members"}</label><div class="member-picker"><input id="findMember" role="combobox" aria-controls="found" aria-expanded="true" aria-autocomplete="list" autocomplete="off" type="search" placeholder="Search by name, full email or user ID" maxlength="254">${icon('search')}</div><div id="found" role="listbox" aria-multiselectable="true" aria-label="Registered members"></div><small id="directoryStatus" role="status"></small></section>
   <form class="member-form"><h2 class="mt-4" id="total"></h2><div id="memberRows"></div><div class="actions">${letterAction('previous','Previous')}<button class="btn gold">Next · Review</button></div></form>`
   const search=$('#findMember'),found=$('#found'),table=$('#memberRows')
+  for(const option of main.querySelectorAll('#trialRoster button:enabled')){
+   const p=applicants[option.dataset.person]
+   option.onclick=()=>{
+    const pos=rows.findIndex(r=>r.recipient===p.player_id)
+    if(pos<0)choose({id:p.player_id,full_name:p.player})
+    else{rows.splice(pos,1);update()}
+   }
+  }
   function update(){
+   for(const option of main.querySelectorAll('#trialRoster button:enabled')){
+    const selected=selectedAlready(applicants[option.dataset.person].player_id)
+    option.setAttribute('aria-pressed',String(selected))
+    option.lastElementChild.textContent=selected?'✓ Selected':'+ Add'
+   }
    $('#total').textContent=rows.length+' selected · '+(150-previous.length)+' available for this step'
    for(const option of found.querySelectorAll('[data-member]')){
     const selected=selectedAlready(option.dataset.member)
@@ -448,6 +465,7 @@ async function composeLetter(existing,adding=false,trial=null){
     const people=await api('/selection/search','POST',{term:search.value.trim(),after_id:cursor})
     if(request!==seq||!found.isConnected)return
     for(const person of people){
+     if(registered.has(person.id))continue
      const option=document.createElement('button')
      option.type='button';option.tabIndex=-1;option.id='member-'+person.id
      option.dataset.member=person.id
@@ -500,6 +518,12 @@ async function composeLetter(existing,adding=false,trial=null){
   update()
   submit(async()=>{
    if(!rows.length)throw Error('Select at least one member.')
+   if(trial&&(!fixed.deadline||fixed.deadline<letterDate())){
+    const old=fixed.deadline
+    detailsStep()
+    notice(old?'The letter acceptance deadline ('+date(old)+') has passed. Choose '+date(letterDate())+' or later.':'Complete your letter details. Your recipients are saved.')
+    return
+   }
    for(const r of rows){
     r.player=r.player.trim()
     if(!r.player||r.fee==='')throw Error('Enter a player name and fee for everyone. Use 0 for free.')
@@ -524,7 +548,7 @@ async function composeLetter(existing,adding=false,trial=null){
    }catch(e){notice(e.message);$('#finalize').disabled=false;$('#previous').disabled=false}
   }
  }
- if(template&&fixed.deadline>=letterDate()){
+ if(trial){
   memberStep()
  }else if(adding&&fixed.deadline>=letterDate()&&art.logo&&art.signature&&art.stamp){
   memberStep()

@@ -132,6 +132,74 @@ const pictureInput=(key,title)=>`<label>${title}<input type="file" name="${key}"
 function feeInputs(k,title){
  return `<section class="fee-box"><h3>${title}</h3><label>Fee type<select name="${k}_type"><option value="free">Free</option><option value="paid">Paid</option></select></label><fieldset hidden disabled class="fields">${field(k+'_amount','Amount (INR)','number','','min="0.01" max="9999999999.99" step="0.01"')}${pictureInput(k+'_qr',title+' QR')}</fieldset></section>`
 }
+function trialValidation(form){
+ form.noValidate=true
+ const examples={title:'District football trials',team:'United FC',venue:'City Stadium, Pune',maps:'https://www.google.com/maps/search/?api=1&query=Pune',details:'Under 17, report at 9 AM',federation:'District Sports Association',reference:'DSA/024',address:'12 Park Road, Pune',phone:'+91 9876543210',email:'office@example.org',trial_amount:'150.00',letter_amount:'500.00'}
+ const summary=document.createElement('div')
+ summary.className='trial-errors';summary.hidden=true;summary.setAttribute('role','alert')
+ form.prepend(summary)
+ const controls=[...form.querySelectorAll('input,textarea')]
+ const title=el=>({trial_amount:'Trial fee',letter_amount:'Selection letter fee',deadline:'Trial application deadline',trial_date:'Trial date',due:'Letter acceptance deadline',issued:'Letter issue date'})[el.name]||el.closest('label').firstChild.textContent.trim()
+ const fmt=s=>new Date(s+'T00:00:00Z').toLocaleDateString('en-GB',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'})
+ function clear(){
+  summary.replaceChildren();summary.hidden=true
+  form.querySelectorAll('.field-problem').forEach(n=>n.remove())
+  for(const el of controls){el.removeAttribute('aria-invalid');el.removeAttribute('aria-describedby')}
+ }
+ function show(issues,scroll=true){
+  clear()
+  if(!issues.size)return true
+  summary.hidden=false
+  summary.textContent=issues.size===1?'Please correct this field.':'Please correct '+issues.size+' fields.'
+  for(const [name,msg] of issues){
+   const el=form.elements.namedItem(name)
+   const line=document.createElement('small')
+   line.className='field-problem';line.id='problem-'+name;line.textContent=msg
+   el.closest('label').append(line)
+   el.setAttribute('aria-invalid','true');el.setAttribute('aria-describedby',line.id)
+   const btn=document.createElement('button');btn.type='button';btn.textContent=msg
+   btn.onclick=()=>el.focus()
+   summary.append(btn)
+  }
+  if(scroll)summary.scrollIntoView({block:'start'})
+  return false
+ }
+ function problem(key,message){show(new Map([[key,message]]))}
+ function validate(b,scroll=true){
+  const issues=new Map(),today=letterDate()
+  const later=days=>new Date(Date.parse(today)+days*86400000).toISOString().slice(0,10)
+  const sample={trial_date:later(7),deadline:later(5),issued:later(7),due:later(14)}
+  for(const el of controls){
+   if(el.matches(':disabled'))continue
+   const k=el.name,label=title(el),value=el.value.trim(),v=el.validity
+   const example=sample[k]?fmt(sample[k]):examples[k]
+   const input='You entered “'+value.slice(0,160)+'”. '
+   let msg
+   if(el.type==='file'){
+    const f=el.files[0]
+    if(!f)msg='Choose a JPG, PNG or WebP image up to 5 MB.'
+    else if(!['image/jpeg','image/png','image/webp'].includes(f.type))msg='“'+f.name+'” is not supported. Use JPG, PNG or WebP.'
+    else if(!f.size||f.size>5242880)msg='“'+f.name+'” is '+(f.size/1048576).toFixed(2)+' MB. Choose a nonempty image up to 5 MB.'
+   }else if(!value||v.badInput)msg='Enter a valid '+label.toLowerCase()+' such as '+example+'.'
+   else if(k==='maps'&&!/^https:\/\/(?:maps\.app\.goo\.gl\/|goo\.gl\/maps\/|(?:www\.)?google\.com\/maps(?:\/|\?)|maps\.google\.com\/)[^\s]+$/i.test(value))msg='Invalid map link. '+input+'Paste a Google Maps location, for example '+example
+   else if(el.type==='date'&&k!=='issued'&&value<today)msg=fmt(value)+' is in the past. Choose '+fmt(today)+' (today in India) or later.'
+   else if(el.type==='number'&&!v.valid)msg=input+'Enter ₹0.01 to ₹9,999,999,999.99 with at most two decimals, for example ₹'+example+'. Choose Free for ₹0.'
+   else if(k==='phone'&&(!v.valid||!/^\+?[0-9]{7,15}$/.test(value.replace(/[ ()-]/g,''))))msg=input+'Use 7–15 digits, for example '+example+'.'
+   else if(k==='email'&&(!v.valid||!/^\S+@[^\s@]+\.[a-z]{2,}$/i.test(value)))msg=input+'Use an email such as '+example+'.'
+   else if(!v.valid)msg=input+'Try '+example+'.'
+   if(msg)issues.set(k,label+' — '+msg)
+   if(typeof b[k]==='string')b[k]=value
+  }
+  if(b.deadline&&b.trial_date&&b.deadline>b.trial_date&&!issues.has('deadline'))issues.set('deadline','Trial application deadline ('+fmt(b.deadline)+') is after the trial date ('+fmt(b.trial_date)+'). Choose '+fmt(b.trial_date)+' or earlier.')
+  if(b.due&&!issues.has('due')){
+   const last=[b.issued,b.trial_date].filter(Boolean).sort().pop()
+   if(last&&b.due<last)issues.set('due','Letter acceptance deadline ('+fmt(b.due)+') is before '+[b.trial_date>b.due?'the trial ('+fmt(b.trial_date)+')':'',b.issued>b.due?'the letter issue date ('+fmt(b.issued)+')':''].filter(Boolean).join(' and ')+'. Choose '+fmt(last)+' or later.')
+  }
+  return show(issues,scroll)
+ }
+ form.addEventListener('input',()=>{if(!summary.hidden)validate(Object.fromEntries(new FormData(form)),false)})
+ return {validate,problem}
+}
 function publishTrial(){
  main.innerHTML=`<a class="back" href="dashboard.html">← Dashboard</a><h1>Host trials</h1>
  <p>Publish the trial now. Choose recipients and send letters later, as often as needed.</p>
@@ -144,16 +212,30 @@ function publishTrial(){
  for(const select of main.querySelectorAll('.fee-box select')){
   select.onchange=()=>{const box=select.closest('section').querySelector('fieldset');box.hidden=box.disabled=select.value==='free'}
  }
+ const check=trialValidation($('form'))
  submit(async b=>{
-  for(const k in b)if(typeof b[k]==='string'&&!(b[k]=b[k].trim()))throw Error('Complete all fields.')
-  if(b.deadline>b.trial_date||b.due<b.trial_date||b.issued>b.due)throw Error('Check the application, trial and acceptance dates.')
-  if(!/^https:\/\/(maps\.app\.goo\.gl\/|goo\.gl\/maps\/|(www\.)?google\.com\/maps|maps\.google\.com\/)/.test(b.maps))throw Error('Enter a Google Maps link starting with https://.')
-  const upload=async f=>f?(await api('/selection/logo','POST',f)).key:null
-  const info={...pickLetter(b,['title','team','venue','maps','details','deadline','trial_date']),fee:Number(b.trial_amount||0),qr:await upload(b.trial_qr)}
-  const letter={...pickLetter(b,['federation','reference','phone','email','issued','address','team']),tournament:b.title,deadline:b.due,payment_qr:await upload(b.letter_qr)}
-  for(const k of ['logo','signature','stamp'])letter[k]=await upload(b[k])
+  if(!check.validate(b))return
+  const upload=async key=>{
+   const f=b[key]
+   if(!f)return null
+   try{return (await api('/selection/logo','POST',f)).key}
+   catch(err){
+    const label=$('form').elements.namedItem(key).closest('label').firstChild.textContent.trim()
+    const msg=label+' — Could not upload “'+f.name+'”. '+(err.message.includes('valid PNG')?'Use a readable JPG, PNG or WebP up to 5 MB and 24 megapixels.':err.message)
+    check.problem(key,msg);throw Error(msg)
+   }
+  }
+  const info={...pickLetter(b,['title','team','venue','maps','details','deadline','trial_date']),fee:Number(b.trial_amount||0),qr:await upload('trial_qr')}
+  const letter={...pickLetter(b,['federation','reference','phone','email','issued','address','team']),tournament:b.title,deadline:b.due,payment_qr:await upload('letter_qr')}
+  for(const k of ['logo','signature','stamp'])letter[k]=await upload(k)
   const {error}=await db.rpc('publish_trial',{info,letter,price:Number(b.letter_amount||0)})
-  if(error)throw Error('Could not publish trial. Check the dates, fees and images.')
+  if(error){
+   if(error.code==='23514'&&error.message.includes('maps'))return check.problem('maps','Invalid map link “'+b.maps+'”. Use the HTTPS link from Google Maps → Share.')
+   if(error.message.includes('Upload your own images'))throw Error('A saved image is missing. Reselect your images and publish again.')
+   if(error.code==='42501')throw Error('You cannot publish from this session. Sign in again.')
+   if(error.code==='22003')throw Error('Check trial fee ₹'+info.fee+' and letter fee ₹'+(b.letter_amount||0)+'. Maximum ₹9,999,999,999.99.')
+   throw Error('Trial publication was not confirmed. Check Manage trials before retrying. '+(error.code?'Reference '+error.code:'Check your internet connection.'))
+  }
   go('host-selection.html','Trial published. Template saved. No letters sent.')
  })
 }
@@ -184,7 +266,7 @@ function trialActions(t,i,host){
  ${p.proof?`<details data-receipt="${i}" data-person="${j}"><summary>Payment screenshot</summary><div>Loading…</div>
  ${p.status==='Verifying'?`<p>Check ${money(fee)} against your bank transactions.</p><button class="btn gold" data-review-trial="${i}" data-person="${j}" data-ok="1">Confirm payment</button> <button class="btn danger" data-review-trial="${i}" data-person="${j}">Reject payment</button>`:''}</details>`:''}</div>`).join('')}</details>
  <div class="actions mt-3"><button class="btn gold" data-pick="${i}">Send selection letters</button>${expired?'':'<button class="btn" data-toggle="'+i+'">'+(t.open?'Close':'Reopen')+' applications</button>'}</div>
- <small>Tick accepted applicants above or search any member in the next step. Reuse this template anytime.</small>`
+ <small>Choose applicants or search other members on the next screen. Reuse this template anytime.</small>`
  if(people.length)return '<strong>'+status(people[0])+'</strong><p>Trial acceptance does not guarantee selection.</p>'
  if(!fee)return '<button class="btn gold" data-apply="'+i+'">Apply for free</button>'
  return `<details data-pay="${i}"><summary>Apply · Pay ${money(fee)}</summary><p>Verify the host and payee before paying. Trial payment does not guarantee selection.</p><canvas class="pay-code" hidden></canvas>${pictureInput('receipt','Payment screenshot (up to 5 MB)')}<button class="btn gold mt-2" data-apply="${i}">Submit for verification</button></details>`
