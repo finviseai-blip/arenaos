@@ -41,7 +41,7 @@ async function loadArt(f){
 function letterImage(canvas,f,m,art){
  const img=art.logo
  canvas.width=1440;canvas.height=2036
- const c=canvas.getContext('2d'),ink=arenaColor('bg'),gold=arenaColor('border'),faint=arenaColor('border')
+ const c=canvas.getContext('2d'),ink=arenaColor('text'),gold=arenaColor('highlight'),faint=arenaColor('muted')
  const rect=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)}
  const text=(s,x,y,size,width=1200,col=ink,bold=400,font='Arial')=>{
   c.fillStyle=col;c.font=bold+' '+size+'px '+font;c.fillText(String(s),x,y,width)
@@ -60,7 +60,7 @@ function letterImage(canvas,f,m,art){
   }
   lines.forEach((line,i)=>text(line,x,y+leading*i,size,width,color,bold,font))
  }
- rect(0,0,1440,2036,arenaColor('text'));rect(0,0,1440,28,ink);rect(0,28,1440,8,arenaColor('cta'))
+ rect(0,0,1440,2036,arenaColor('bg'));rect(0,0,1440,28,ink);rect(0,28,1440,8,arenaColor('cta'))
  const ratio=Math.min(178/img.width,178/img.height)
  c.drawImage(img,204-img.width*ratio/2,191-img.height*ratio/2,img.width*ratio,img.height*ratio)
  rect(337,99,3,195,arenaColor('highlight'))
@@ -88,9 +88,9 @@ function letterImage(canvas,f,m,art){
   c.textAlign='center';text(label,x,1896,25,420,faint,700)
  }
  rect(0,1932,1440,104,ink)
- text('ARENA OS',112,1998,34,240,arenaColor('highlight'),700)
- text('BY FINVISEAI',318,1998,22,220,arenaColor('text'),700)
- c.textAlign='right';text(f.federation,1328,1998,26,755,arenaColor('text'))
+ text('ARENA OS',112,1998,34,240,arenaColor('cta'),700)
+ text('BY FINVISEAI',318,1998,22,220,arenaColor('bg'),700)
+ c.textAlign='right';text(f.federation,1328,1998,26,755,arenaColor('bg'))
 }
 function saveLetter(canvas,name){
  canvas.toBlob(blob=>{

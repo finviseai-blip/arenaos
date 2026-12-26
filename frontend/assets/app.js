@@ -690,9 +690,9 @@ function ball(canvas){
  c.lineTo(x*f,y*f)
  }
  c.closePath()
- c.fillStyle=face.length===5?glow(-145,-210,550,[arenaColor('muted'),arenaColor('surface'),arenaColor('bg')]):glow(-145,-210,554,[arenaColor('text'),arenaColor('cta'),arenaColor('cta')+'85',arenaColor('raised')])
- c.fill();c.lineWidth=7;c.strokeStyle=arenaColor('bg');c.stroke();c.lineWidth=1.5;c.strokeStyle=arenaColor('highlight')+'99';c.stroke()
+ c.fillStyle=face.length===5?glow(-145,-210,550,[arenaColor('bg'),arenaColor('surface'),arenaColor('border')]):glow(-145,-210,554,[arenaColor('raised'),arenaColor('cta'),arenaColor('gold-edge'),arenaColor('highlight')])
+ c.fill();c.lineWidth=7;c.strokeStyle=arenaColor('highlight');c.stroke();c.lineWidth=1.5;c.strokeStyle=arenaColor('highlight')+'99';c.stroke()
  }
  circle(R,arenaColor('highlight'),3)
- c.fillStyle=glow(-216,-258,175,[arenaColor('text')+'88',arenaColor('highlight')+'00']);c.fillRect(-450,-450,900,900)
+ c.fillStyle=glow(-216,-258,175,[arenaColor('bg')+'88',arenaColor('highlight')+'00']);c.fillRect(-450,-450,900,900)
 }
