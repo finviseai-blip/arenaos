@@ -15,6 +15,7 @@ for(const width of [360,1280]){
  const m={id:'r',name:'Player',branch:'b',joined:'2026-12-01',slot:'l',created:'2026-12-01T00:00Z',status:'Accepted'}
  await p.route('**/api/**',r=>{
  let json={full_name:'Tester',id:'tester',email:'qa@example.invalid'}
+ if(r.request().url().includes('/academy/image/'))return r.fulfill({json:{key:'tester/qr/test.webp'}})
  if(r.request().url().endsWith('/academy')){
  last=r.request().postDataJSON()
  if(last.op==='role')data.role=last.p.role
@@ -37,7 +38,11 @@ for(const width of [360,1280]){
  await p.click('[data-op=save] [type=submit]')
  await p.waitForSelector('.adock').catch(async e=>{console.log(await p.locator('#notice').textContent());throw e})
  assert.equal(last.p.branches.length,2);await safe()
- data.role='Player';await visit();await click('joinBox');await p.waitForSelector('[data-op=join]');await safe()
+ data.role='Player';await visit()
+ assert(await p.locator('[data-card]').isVisible());assert(!(await p.locator('[data-op=search]').isVisible()))
+ await p.click('.afilters summary');await p.fill('[name=s2]','Pune');await p.click('[data-op=search] [type=submit]')
+ assert(await p.locator('#none').isVisible());await p.click('.afilters summary');await click('clearFilters')
+ await click('joinBox');await p.waitForSelector('[data-op=join]');await safe()
  data.requests=[m];await visit();await click('plan','3');await safe();assert((await p.textContent('main')).includes('2027-03-01'))
  m.due='2027-01-01';m.plan=1;m.status='Active'
  data.payments=[{member:'r',id:'p',months:1,paid:'2026-12-01',status:'Pending',amount:100,proof:'img'}]

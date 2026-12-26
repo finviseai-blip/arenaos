@@ -39,3 +39,11 @@ body:has(.academy){padding-bottom:96px}
 @keyframes pulse{to{background-position:200%}}
 @media(max-width:680px){.adock.dash-tabs{grid-template-columns:repeat(6,minmax(82px,1fr));overflow-x:auto;scrollbar-width:thin}.adock.dash-tabs button{font-size:11px}.atiles{grid-template-columns:repeat(2,minmax(0,1fr))}.atiles>div{padding:11px}.atiles strong{font-size:15px}.acal button{min-height:44px}.academy .aa{gap:6px}.academy .btn{padding:10px 12px}.acards{gap:0}.academy .acards>.btn{margin-bottom:12px}}
 @media print{body:has(#aprint)>:not(#aprint){display:none!important}body:has(#aprint),#aprint,#aprint *{display:revert;color:black;background:white;overflow:visible;white-space:normal}#aprint table{border-collapse:collapse;width:100%}#aprint td,#aprint th{border:1px solid #888;padding:8px}}
+
+.academy .afilters{padding:0;margin:14px 0;background:#111a2c;border:1px solid #ffffff1c;border-radius:14px;overflow:hidden}
+.afilters summary{display:flex;align-items:center;gap:12px;padding:14px 18px;font-weight:650;list-style:none}
+.afilters summary::-webkit-details-marker{display:none}
+.afilters summary small{margin-left:auto;font-weight:400;color:var(--soft)}
+.afilters[open] .bi-chevron-down{transform:rotate(180deg)}
+.afilters form{padding:0 16px 2px}.academy .apublished{font-size:19px;margin:22px 0 0}
+.academy .apublished+.acards{margin-top:2px}

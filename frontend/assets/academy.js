@@ -44,21 +44,38 @@ async function academyPage(){
  for(const x of els){const url=data.find(t=>t.path===x.dataset.src)?.signedUrl;if(url)x.src=url}
  }
  function upload(kind,k='',label='Payment QR',multiple=false){
- return `<div class="au" data-kind="${kind}"><label>${label}<input type="file" accept="image/png,image/jpeg,image/webp${multiple?',video/mp4,video/webm':''}" ${multiple?'multiple':''}></label><div class="aa">${[k].flat().filter(Boolean).map(path=>`<div data-path="${e(path)}">${media(path)}${btn('discard','Remove')}</div>`).join('')}</div></div>`
+ return `<div class="au" data-kind="${kind}"><label>${label}<input type="file" accept="image/*,.heic,.heif,.avif,.tif,.tiff,.bmp,.ico${multiple?',video/mp4,video/webm':''}" ${multiple?'multiple':''}></label><div class="aa">${[k].flat().filter(Boolean).map(path=>`<div data-path="${e(path)}">${media(path)}${btn('discard','Remove')}</div>`).join('')}</div></div>`
  }
  async function storeFile(el){
  if(el.dataset.path)return el.dataset.path
  const f=el.file,kind=el.closest('.au').dataset.kind
- let data=f,ext=f.type.split('/')[1]
- if(f.type.startsWith('image/')){
- const img=await createImageBitmap(f),canvas=document.createElement('canvas'),ratio=Math.min(1,1800/Math.max(img.width,img.height))
- canvas.width=img.width*ratio;canvas.height=img.height*ratio;canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);img.close()
- data=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.94));ext='webp'
- }
- const path=user.id+'/'+kind+'/'+crypto.randomUUID()+'.'+ext
- const {error}=await client.upload(path,data,{contentType:data.type})
+ try{
+ if(f.type.startsWith('video/')){
+ const path=user.id+'/'+kind+'/'+crypto.randomUUID()+'.'+f.type.split('/')[1]
+ const {error}=await client.upload(path,f,{contentType:f.type})
  if(error)throw error
- el.dataset.path=path;return path
+ el.dataset.path=path
+ }else{
+ let file=f
+ // Downsample large pictures before sending. Use the actual encoded type even on iOS.
+ if(f.size>1500000||!/^image\/(jpeg|png|webp|gif|avif|tiff)$/.test(f.type)){
+ let bitmap
+ try{
+ bitmap=await createImageBitmap(f)
+ const canvas=document.createElement('canvas'),scale=Math.min(1,1900/Math.max(bitmap.width,bitmap.height))
+ canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale))
+ canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height)
+ const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'))
+ if(blob&&blob.size<=26214400&&(blob.size<f.size||!/^image\/(jpeg|png|webp|gif|avif|tiff)$/.test(f.type)))file=new File([blob],'image.png',{type:blob.type})
+ }catch{/* Send the original for server decoding, including HEIC and TIFF. */}
+ finally{bitmap?.close()}
+ }
+ const {key}=await api('/academy/image/'+kind,'POST',file)
+ if(!key)throw Error('Server did not confirm the upload. Please retry.')
+ el.dataset.path=key
+ }
+ return el.dataset.path
+ }catch(error){throw Error(f.name+' · '+(/load failed|failed to fetch|networkerror/i.test(error.message)?'Upload interrupted. Check your connection and save again.':error.message))}
  }
  async function paths(f,k){let a=[];for(const el of all(`[data-kind="${k}"] [data-path]`,f))a.push(await storeFile(el));return a}
  function timePicker(k,v){
@@ -77,7 +94,7 @@ async function academyPage(){
  }
  function editor(){
  const a=S[0]||{}
- return form('save',panel(a.id?'Academy settings':'Create academy',grid(inp('name','Academy name',a.name)+inp('sport','Sport',a.sport)+inp('contact','Contact information',a.contact)+opt('description','Description',a.description,'textarea')+upload('public',a.logo,'Logo (optional)'))+'<small>Images up to 25 MB, MP4 or WebM videos up to 25 MB each. Changes apply when saved.</small>')+
+ return form('save',panel(a.id?'Academy settings':'Create academy',grid(inp('name','Academy name',a.name)+inp('sport','Sport',a.sport)+inp('contact','Contact information',a.contact)+opt('description','Description',a.description,'textarea')+upload('public',a.logo,'Logo (optional)'))+'<small>Images are compressed automatically. Images up to 25 MB, MP4 or WebM videos up to 25 MB each. Changes apply when saved.</small>')+
  `<div id="branches">${branchEditor(editing==='edit'?branch(bid):{})}</div>`+actions(btn('addBranch','+ Add branch')+(a.id?btn('back','Cancel'):'')+ok(a.id?'Save changes':'Create academy')))
  }
  async function save(f){
@@ -106,7 +123,7 @@ async function academyPage(){
  ${actions(link(b.map,icon('geo-alt')+' Directions')+btn('details',detail===b.id?'Hide details':'View details',b.id))}
  ${detail===b.id?`<p>${e(s.description)}</p><p>${e(s.contact)} · ${e(b.phone)}</p><small>Academy ID ${s.id}</small>`:''}`}
  function explore(){
- return panel('Explore academies',form('search',grid(['Academy','Sport','City','State','Location','Max monthly ₹','Training at'].map((t,i)=>opt('s'+i,t,'',i===5?'number':i===6?'time':'search')).join('')),'Search'))+
+ return `<details class="afilters"><summary>${icon('sliders')} Filters <small id="resultCount">${B.length} branches</small> ${icon('chevron-down')}</summary>`+form('search',grid(['Academy','Sport','City','State','Location','Max monthly ₹','Training at'].map((t,i)=>opt('s'+i,t,'',i===5?'number':i===6?'time':'search')).join(''))+actions(ok('Apply filters')+btn('clearFilters','Clear filters')))+`</details><h2 class="apublished">Published academies</h2>`+
  `<div class="acards">${B.map(b=>`<section class="panel" data-card="${b.id}">${about(b)}${!M?actions(btn('joinBox','Join academy',b.id,true)):''}</section>`).join('')||empty('No academies have been published yet.')}</div><p id="none" hidden>No matching branches.</p>`
  }
  function joinBox(){
@@ -243,6 +260,9 @@ async function academyPage(){
  if(tab===4)return r?calendar(g):empty('Join an academy to view the training calendar.')
  if(tab===5)return (M?panel('My academy',about(branch(M.branch))):'')+panel('Membership history',table('Academy|Joined|Status|History',R.map(x=>[e(school(branch(x.branch)).name),x.joined,tag(x.status),x.due?btn('history','Records',x.id):''])))+(r?.due?info(r)+analytics([r])+attendanceHistory(g):'')+leaves(R)
  if(!M)return explore()
+ return memberHome(g)+explore()
+ }
+ function memberHome(g){
  const b=branch(M.branch)
  if(M.status==='Accepted')return payment(M)
  if(M.status!=='Active')return panel('Waiting for Coach Approval',about(b)+`<p>${e(slotName(M.slot))} · ${M.joined}</p>`+(M.proposed?actions(btn('confirm','Confirm '+e(slotName(M.proposed)),M.id,true)):'')+actions(btn('cancel','Cancel request',M.id)))
@@ -333,7 +353,8 @@ async function academyPage(){
  if(a==='back')reset()
  if(a==='sub'){if(v==='Edit branch')editing='edit';else sub=v}
  if(a==='profile')focus=v
- if(a==='details'){detail=detail===v?'':v;const card=button.closest('[data-card]');if(card){card.innerHTML=about(branch(v))+actions(btn('joinBox','Join academy',v,true));hydrate();return}}
+ if(a==='clearFilters'){const f=main.querySelector('[data-op=search]');f.reset();all('[data-card]').forEach(el=>el.hidden=false);$('#none').hidden=true;$('#resultCount').textContent=B.length+' branches';f.closest('details').open=false;return}
+ if(a==='details'){detail=detail===v?'':v;const card=button.closest('[data-card]');if(card){card.innerHTML=about(branch(v))+(!M?actions(btn('joinBox','Join academy',v,true)):'');hydrate();return}}
  if(a==='joinBox')selection=v
  if(a==='plan')plan=+v
  if(a==='retry')reportDay=v
@@ -352,11 +373,11 @@ async function academyPage(){
  if(t.type==='file'){
  const root=t.closest('.au').querySelector('.aa')
  for(const file of t.files){
- if(file.size>26214400||!(/^image\/(png|webp|jpeg)$/.test(file.type)||t.multiple&&/^video\/(mp4|webm)$/.test(file.type))){notice('Select a supported file up to 25 MB.');continue}
+ if(file.size>26214400||!(file.type.startsWith('image/')||/\.(jpe?g|jfif|png|gif|heic|heif|bmp|ico|avif|webp|tiff?|svg)$/i.test(file.name)||t.multiple&&/^video\/(mp4|webm)$/.test(file.type))){notice('Select a supported file up to 25 MB.');continue}
  if(!t.multiple)root.replaceChildren()
  const el=document.createElement('div');el.dataset.path='';el.file=file
  el.innerHTML=(file.type.startsWith('video')?'<video controls class="amedia"></video>':'<img alt="Preview" class="amedia">')+btn('discard','Remove')
- el.firstChild.src=URL.createObjectURL(file);root.append(el)
+ el.firstChild.onerror=()=>{el.firstChild.replaceWith(document.createTextNode(file.name+' · Preview unavailable on this device'))};el.firstChild.src=URL.createObjectURL(file);root.append(el)
  }
  t.value='';return
  }
@@ -382,11 +403,17 @@ async function academyPage(){
  el.hidden=![s.name,s.sport,b.city,b.state,b.name+' '+b.address+' '+b.pin].every((x,i)=>x.toLowerCase().includes(q['s'+i].trim().toLowerCase()))||!!q.s5&&fee(b.id,1)>+q.s5||!!q.s6&&!slots(b.id).some(l=>l.starts.slice(0,5)<=q.s6&&l.ends.slice(0,5)>=q.s6)
  if(!el.hidden)visible++
  }
- $('#none').hidden=!!visible;return
+ $('#none').hidden=!!visible||!B.length;$('#resultCount').textContent=visible+' of '+B.length+' branches';f.closest('details').open=false;return
  }
  if(op==='filter'){$('#players').innerHTML=playerTable(group(),q);return}
  if(op==='range'){from=q.month?q.month+'-01':q.from;to=q.month?plus(next(from),-1):q.to;if(from>to)throw Error('End date must follow start.');return draw()}
- if(op==='save')return act(op,await save(f))
+ if(op==='save'){
+ const button=f.querySelector('[type=submit]'),label=button.textContent
+ try{button.textContent='Preparing uploads…';const payload=await save(f);button.textContent='Saving academy…';await act(op,payload);window.scrollTo(0,0)}
+ catch(err){if(/^(load failed|failed to fetch|networkerror)/i.test(err.message))throw Error('Connection interrupted. Check My Academy before retrying. Your form is still here.');throw err}
+ finally{button.textContent=label}
+ return
+ }
  if(op==='mark'){const marks=Object.entries(q).map(([member,mark])=>({member,mark}));if(!marks.length)throw Error('Mark attendance first.');return act(op,{branch:bid,day:at,marks})}
  if(op==='holiday')return act(op,{branch:bid,day:chosen,...q})
  if(op==='post'){

@@ -35,6 +35,21 @@ api.use(async(q,s,next)=>{
  q.uid=user.id;q.bucket=q.db.storage.from('posters');next()
 })
 api.use(express.json({limit:'128kb'}))
+const academyImage=require('./src/academy-image')
+api.post('/academy/image/:kind',express.raw({type:()=>true,limit:'25mb'}),async(q,s)=>{
+ const {kind}=q.params
+ if(!['public','proof','qr'].includes(kind))fail(400,'Invalid image purpose.')
+ let bytes
+ try{bytes=await academyImage(q.body,kind)}
+ catch{fail(422,'Cannot decode this image. Choose a smaller photo or export it as JPEG or PNG.')}
+ const key=q.uid+'/'+kind+'/'+crypto.randomUUID()+'.webp'
+ const {error}=await q.db.storage.from('academy-assets').upload(key,bytes,{contentType:'image/webp'})
+ if(error){
+  console.error('Academy image storage',error.statusCode||error.name)
+  fail(502,'Could not store the image. Your form is still here. Please try saving again.')
+ }
+ s.status(201).json({key})
+})
 api.post('/academy',async(q,s)=>{
  const {op,p={}}=q.body||{}
  if(typeof op!=='string'||!p||typeof p!=='object'||Array.isArray(p))fail(400,'Invalid academy request.')
@@ -138,6 +153,6 @@ api.get(route+'/registrations',owner,async(q,s)=>{
 api.use((q,s)=>s.status(404).json({error:'Unknown endpoint.'}))
 app.use((e,q,s,next)=>{
  const issue=e.issues?.[0]
- s.status(e.http||e.status|| (issue?422:500)).json({error:e.http?e.message:issue?[issue.path.join(' '),issue.message].join(' '):e.status===413?'Maximum upload is 5 MB.':'Request failed. Please try again.'})
+ s.status(e.http||e.status|| (issue?422:500)).json({error:e.http?e.message:issue?[issue.path.join(' '),issue.message].join(' '):e.status===413?(q.originalUrl.startsWith('/api/academy/image/')?'Maximum image size is 25 MB.':'Maximum upload is 5 MB.'):'Request failed. Please try again.'})
 })
 app.listen(process.env.PORT||3000,()=>console.log('Arena OS running at '+origin))
