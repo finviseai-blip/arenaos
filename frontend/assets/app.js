@@ -1,3 +1,11 @@
+// Canvas colors come from the same global palette as the page.
+const arenaColor = (() => {
+ const palette = new Map()
+ return key => {
+  if(!palette.has(key))palette.set(key,getComputedStyle(document.documentElement).getPropertyValue('--arena-'+key).trim())
+  return palette.get(key)
+ }
+})()
 const $=s=>document.querySelector(s),main=$('main'),nav=$('nav')
 const storageKey='sb-'+new URL(arena.url).hostname.split('.')[0]+'-auth-token'
 // The SDK may discard a revoked refresh token during initialization.
@@ -463,9 +471,9 @@ function ageOf(dob){
 function range(t){return t.min_players===t.players_per_team?String(t.min_players):t.min_players+'–'+t.players_per_team}
 function paintCard(canvas,t,p){
  canvas.width=1200;canvas.height=752
- const c=canvas.getContext('2d'),gold='#f7cb72',white='#f7f8ff',muted='#b3bed6'
+ const c=canvas.getContext('2d'),gold=arenaColor('highlight'),white=arenaColor('text'),muted=arenaColor('muted')
  const grad=c.createLinearGradient(0,0,1200,752)
- grad.addColorStop(0,'#202d49');grad.addColorStop(.6,'#0b1020');grad.addColorStop(1,'#182238')
+ grad.addColorStop(0,arenaColor('raised'));grad.addColorStop(.6,arenaColor('bg'));grad.addColorStop(1,arenaColor('surface'))
  c.fillStyle=grad;c.fillRect(0,0,1200,752)
  function line(x,y,w,h,color){c.fillStyle=color;c.fillRect(x,y,w,h)}
  function label(txt,x,y,size,width,color=white,weight=700){
@@ -473,21 +481,21 @@ function paintCard(canvas,t,p){
   c.fillText(String(txt),x,y,width)
  }
  c.save();c.translate(980,330);c.rotate(-.32)
- for(let r=165;r<800;r+=27){c.beginPath();c.ellipse(0,0,r*.72,r,0,0,Math.PI*2);c.strokeStyle='#f6c66318';c.lineWidth=2;c.stroke()}
+ for(let r=165;r<800;r+=27){c.beginPath();c.ellipse(0,0,r*.72,r,0,0,Math.PI*2);c.strokeStyle=arenaColor('cta')+'18';c.lineWidth=2;c.stroke()}
  c.restore()
- line(0,0,1200,10,gold);line(60,154,1080,2,'#ffffff33')
- c.fillStyle=gold;c.fill(new Path2D('M94 44 L128 111 H109 L94 80 L79 111 H60 Z M94 92 L104 114 H84 Z'))
+ line(0,0,1200,10,arenaColor('cta'));line(60,154,1080,2,arenaColor('text')+'33')
+ c.fillStyle=arenaColor('logo');c.fill(new Path2D('M94 44 L128 111 H109 L94 80 L79 111 H60 Z M94 92 L104 114 H84 Z'))
  label('ARENA OS',150,86,42,325);label('BY FINVISEAI',152,115,18,300,gold)
  label('P L A Y E R   /   I D',887,92,25,265,gold)
  label(t.tournament_name,60,233,45,1060,gold)
  label(t.sport+'   /   '+date(t.start_date)+' – '+date(t.end_date),62,282,27,1050,muted,500)
  const initials=p.full_name.trim().split(/\s+/).slice(0,2).map(n=>Array.from(n)[0]).join('').toUpperCase()
- c.beginPath();c.arc(981,439,112,0,Math.PI*2);c.fillStyle='#0e162a';c.fill();c.lineWidth=4;c.strokeStyle=gold;c.stroke()
+ c.beginPath();c.arc(981,439,112,0,Math.PI*2);c.fillStyle=arenaColor('nav');c.fill();c.lineWidth=4;c.strokeStyle=gold;c.stroke()
  c.textAlign='center';label(initials,981,464,76,170,gold);c.textAlign='left'
  label(p.is_captain?'TEAM CAPTAIN':'PLAYER',60,375,23,720,muted)
  label(p.full_name,57,451,63,760)
  label(p.team_name,60,522,38,760,gold,600)
- line(0,594,1200,158,'#080e1b');line(60,594,1080,2,'#f6c66360')
+ line(0,594,1200,158,arenaColor('nav'));line(60,594,1080,2,arenaColor('cta')+'60')
  label('TOURNAMENT PLAYER ID',60,646,21,640,muted)
  label(p.player_id,58,707,44,650,white)
  label('ArenaOS by FinviseAI',817,685,30,330,gold)
@@ -644,11 +652,11 @@ function ball(canvas){
  colors.forEach((v,i)=>g.addColorStop(i/(colors.length-1),v));return g
  }
  function circle(r,color,width=1){c.beginPath();c.arc(0,0,r,0,tau);c.strokeStyle=color;c.lineWidth=width;c.stroke()}
- c.fillStyle=glow(0,0,600,['#e9ab43aa','#da912e50','#0b102000']);c.fillRect(-600,-600,1200,1200)
- for(const r of [405,464,548])circle(r,'#f8cc772e',2)
- for(let i=0;i<120;i++){c.rotate(tau/120);c.fillStyle=i%5?'#fff3d33a':'#eac06e';c.fillRect(464,0,i%5?6:21,2)}
- for(let i=0;i<550;i++){c.rotate(2.4);c.fillStyle='#ffcb6d'+(i%3?'77':'cc');const s=i%7;c.fillRect(340+Math.random()*240,0,s,s)}
- c.rotate(-.36);c.scale(1,.31);circle(580,'#fac36588',3);circle(566,'#fbd67644');c.scale(1,1/.31);c.rotate(.36)
+ c.fillStyle=glow(0,0,600,[arenaColor('cta')+'aa',arenaColor('cta')+'50',arenaColor('bg')+'00']);c.fillRect(-600,-600,1200,1200)
+ for(const r of [405,464,548])circle(r,arenaColor('highlight')+'2e',2)
+ for(let i=0;i<120;i++){c.rotate(tau/120);c.fillStyle=i%5?arenaColor('text')+'3a':arenaColor('highlight');c.fillRect(464,0,i%5?6:21,2)}
+ for(let i=0;i<550;i++){c.rotate(2.4);c.fillStyle=arenaColor('highlight')+(i%3?'77':'cc');const s=i%7;c.fillRect(340+Math.random()*240,0,s,s)}
+ c.rotate(-.36);c.scale(1,.31);circle(580,arenaColor('cta')+'88',3);circle(566,arenaColor('highlight')+'44');c.scale(1,1/.31);c.rotate(.36)
  const vertices=[],faces=[],R=360
  for(const sign of [1,-1]){
  vertices.push([0,0,sign])
@@ -663,7 +671,7 @@ function ball(canvas){
  for(const b of order)for(const d of order)if(near(b,d)&&vertices.indexOf(a)<vertices.indexOf(b)&&vertices.indexOf(b)<vertices.indexOf(d))
  faces.push([cut(a,b),cut(b,a),cut(b,d),cut(d,b),cut(d,a),cut(a,d)])
  }
- c.beginPath();c.arc(0,0,R,0,tau);c.fillStyle='#090c12';c.fill()
+ c.beginPath();c.arc(0,0,R,0,tau);c.fillStyle=arenaColor('bg');c.fill()
  for(const face of faces){
  const pts=[]
  face.forEach((v,i)=>{
@@ -682,9 +690,9 @@ function ball(canvas){
  c.lineTo(x*f,y*f)
  }
  c.closePath()
- c.fillStyle=face.length===5?glow(-145,-210,550,['#525967','#151922','#040609']):glow(-145,-210,554,['#fff4c3','#f7c762','#a16019','#23180e'])
- c.fill();c.lineWidth=7;c.strokeStyle='#100f13';c.stroke();c.lineWidth=1.5;c.strokeStyle='#ffe9ab99';c.stroke()
+ c.fillStyle=face.length===5?glow(-145,-210,550,[arenaColor('muted'),arenaColor('surface'),arenaColor('bg')]):glow(-145,-210,554,[arenaColor('text'),arenaColor('cta'),arenaColor('cta')+'85',arenaColor('raised')])
+ c.fill();c.lineWidth=7;c.strokeStyle=arenaColor('bg');c.stroke();c.lineWidth=1.5;c.strokeStyle=arenaColor('highlight')+'99';c.stroke()
  }
- circle(R,'#ffdd8a',3)
- c.fillStyle=glow(-216,-258,175,['#fff5cb88','#ffda7900']);c.fillRect(-450,-450,900,900)
+ circle(R,arenaColor('highlight'),3)
+ c.fillStyle=glow(-216,-258,175,[arenaColor('text')+'88',arenaColor('highlight')+'00']);c.fillRect(-450,-450,900,900)
 }

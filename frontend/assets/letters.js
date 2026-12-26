@@ -41,7 +41,7 @@ async function loadArt(f){
 function letterImage(canvas,f,m,art){
  const img=art.logo
  canvas.width=1440;canvas.height=2036
- const c=canvas.getContext('2d'),ink='#101b32',gold='#946715',faint='#465369'
+ const c=canvas.getContext('2d'),ink=arenaColor('bg'),gold=arenaColor('border'),faint=arenaColor('border')
  const rect=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)}
  const text=(s,x,y,size,width=1200,col=ink,bold=400,font='Arial')=>{
   c.fillStyle=col;c.font=bold+' '+size+'px '+font;c.fillText(String(s),x,y,width)
@@ -60,10 +60,10 @@ function letterImage(canvas,f,m,art){
   }
   lines.forEach((line,i)=>text(line,x,y+leading*i,size,width,color,bold,font))
  }
- rect(0,0,1440,2036,'#fffefb');rect(0,0,1440,28,ink);rect(0,28,1440,8,'#d6ac59')
+ rect(0,0,1440,2036,arenaColor('text'));rect(0,0,1440,28,ink);rect(0,28,1440,8,arenaColor('cta'))
  const ratio=Math.min(178/img.width,178/img.height)
  c.drawImage(img,204-img.width*ratio/2,191-img.height*ratio/2,img.width*ratio,img.height*ratio)
- rect(337,99,3,195,'#e4d6b6')
+ rect(337,99,3,195,arenaColor('highlight'))
  text(f.federation,379,146,51,946,ink,700,'Georgia')
  block(f.address,379,201,940,2,28,35,faint,400,'Arial')
  text('Contact No.  '+f.phone+'     •     Email  '+f.email,379,283,26,940,faint)
@@ -71,7 +71,7 @@ function letterImage(canvas,f,m,art){
  text('Ref. No.  '+f.reference,112,405,29,740,ink,700)
  c.textAlign='right';text('Date  '+letterDay(f.issued),1328,405,29,445,faint);c.textAlign='center'
  text('OFFICIAL PLAYER SELECTION LETTER',720,563,50,1220,ink,700,'Georgia')
- rect(627,606,186,5,'#c6973e')
+ rect(627,606,186,5,arenaColor('cta'))
  c.textAlign='left'
  text('To,',112,704,36,1200,ink,400,'Georgia')
  text(m.player,112,764,42,1200,ink,700,'Georgia')
@@ -88,9 +88,9 @@ function letterImage(canvas,f,m,art){
   c.textAlign='center';text(label,x,1896,25,420,faint,700)
  }
  rect(0,1932,1440,104,ink)
- text('ARENA OS',112,1998,34,240,'#f6cb73',700)
- text('BY FINVISEAI',318,1998,22,220,'#fff',700)
- c.textAlign='right';text(f.federation,1328,1998,26,755,'#fff')
+ text('ARENA OS',112,1998,34,240,arenaColor('highlight'),700)
+ text('BY FINVISEAI',318,1998,22,220,arenaColor('text'),700)
+ c.textAlign='right';text(f.federation,1328,1998,26,755,arenaColor('text'))
 }
 function saveLetter(canvas,name){
  canvas.toBlob(blob=>{

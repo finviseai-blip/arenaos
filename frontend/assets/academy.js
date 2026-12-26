@@ -286,11 +286,11 @@ async function academyPage(){
  }
  function card(id){
  const r=player(id),b=branch(r.branch),canvas=document.createElement('canvas');canvas.width=1200;canvas.height=690
- const ctx=canvas.getContext('2d');ctx.fillStyle='#0b1020';ctx.fillRect(0,0,1200,690);ctx.strokeStyle='#f6c663';ctx.lineWidth=3;ctx.strokeRect(20,20,1160,650)
+ const ctx=canvas.getContext('2d');ctx.fillStyle=arenaColor('bg');ctx.fillRect(0,0,1200,690);ctx.strokeStyle=arenaColor('highlight');ctx.lineWidth=3;ctx.strokeRect(20,20,1160,650)
  ctx.drawImage($('.brand img'),66,64,82,82)
- const line=(text,x,y,size,color='#fff')=>{ctx.fillStyle=color;ctx.font=`bold ${size}px Segoe UI, sans-serif`;ctx.fillText(text,x,y,1100-x)}
- line('ARENA OS  /  BY FINVISEAI',165,121,36,'#f6c663');line(school(b).name,70,226,52)
- line(r.name,70,320,70,'#f6c663');line(b.name+'   /   '+slotName(r.slot),70,398,38)
+ const line=(text,x,y,size,color=arenaColor('text'))=>{ctx.fillStyle=color;ctx.font=`bold ${size}px Segoe UI, sans-serif`;ctx.fillText(text,x,y,1100-x)}
+ line('ARENA OS  /  BY FINVISEAI',165,121,36,arenaColor('highlight'));line(school(b).name,70,226,52)
+ line(r.name,70,320,70,arenaColor('highlight'));line(b.name+'   /   '+slotName(r.slot),70,398,38)
  line(`${r.status}   ·   Joined ${r.joined}   ·   ${r.closed?'Closed '+r.closed:'Valid through '+plus(r.due,-1)}`,70,476,32)
  line('MEMBER   '+r.id,70,555,28);line('ACADEMY   '+b.school,70,609,28)
  canvas.toBlob(blob=>download(blob,'ArenaOS-member.png'))
