@@ -53,3 +53,34 @@ body:has(.academy){padding-bottom:96px}
 .academy progress::-webkit-progress-bar{background:var(--arena-border)}
 .academy progress::-webkit-progress-value{background:var(--arena-cta)}
 .academy progress::-moz-progress-bar{background:var(--arena-cta)}
+
+/* Academy cards and existing bottom navigation */
+.academy h1{font-weight:850;letter-spacing:-.046em}
+.academy .panel,.academy .afilters{border-radius:18px;background:white;box-shadow:var(--arena-lift)}
+.academy .afilters summary{padding:13px 16px}
+.academy .afilters .bi{color:var(--arena-highlight)}
+.academy .btn{border-radius:14px}
+.academy .atiles>div{border:1px solid var(--arena-border);background:white;box-shadow:var(--arena-lift);border-radius:16px}
+.academy .atiles>div:first-child,.academy .atiles>div:has(+div:last-child):first-child{background:linear-gradient(125deg,#ffda7b,#f6be49);border-color:#f3be56}
+.academy .atiles>div:first-child small{color:#513609}
+.academy .atiles strong{font-size:20px;font-weight:850;line-height:1.25;letter-spacing:-.035em}
+.academy .atiles small{font-weight:620}
+.academy .acal button{border-radius:12px;font-weight:700}
+.academy .atable th{background:#fff8e6;color:#644608}
+.academy .atable td{font-weight:500}
+.academy .adock.dash-tabs{bottom:0;width:min(100%,1140px);padding:4px 4px calc(5px + env(safe-area-inset-bottom));border-radius:18px 18px 0 0;border-bottom:0;box-shadow:0 -5px 20px #3020000c}
+.academy .adock i{color:#252420;font-size:22px;line-height:1.3}
+body .academy .adock button[aria-selected=true]{background:transparent;box-shadow:inset 0 -3px 0 var(--arena-cta);color:var(--arena-highlight);border-radius:0}
+body .academy .adock button[aria-selected=true] i{color:#c57e00}
+.academy .adock button{font-weight:740}
+.academy .adock button:hover{background:#fff9ed}
+.academy .acards [data-card]>.aa:first-child .amedia{width:52px;height:52px;object-fit:contain}
+.academy .acards [data-card]>.aa:has(>.amedia):not(:first-child){flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity}
+.academy .acards [data-card]>.aa:not(:first-child) .amedia{width:100%;max-height:210px;flex:none;scroll-snap-align:start;border-radius:15px}
+@media(max-width:680px){
+ .academy .atiles strong{font-size:16px}
+ .academy .ahead{gap:4px;margin-top:0}
+ .academy .ahead h1{font-size:26px;margin-bottom:6px}
+ .academy .adock.dash-tabs{border-radius:0;grid-template-columns:repeat(6,minmax(76px,1fr))}
+ .academy .adock.dash-tabs button{min-height:65px}
+}
