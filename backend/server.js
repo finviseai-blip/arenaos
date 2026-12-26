@@ -3,7 +3,7 @@ const {createClient}=require('@supabase/supabase-js'), sharp=require('sharp'),pa
 const v=require('./src/validate'),config=require('../config'),app=express(),api=express.Router()
 const origin=process.env.APP_ORIGIN||process.env.RENDER_EXTERNAL_URL||'http://localhost:3000'
 if(process.env.RENDER)app.set('trust proxy',1)
-app.use(helmet({contentSecurityPolicy:{directives:{'connect-src':["'self'",config.url],'img-src':["'self'",'data:','blob:',config.url,'https://*.googleusercontent.com'],'upgrade-insecure-requests':origin.startsWith('https')?[]:null}}}))
+app.use(helmet({contentSecurityPolicy:{directives:{'connect-src':["'self'",config.url],'media-src':["'self'","blob:",config.url],'img-src':["'self'",'data:','blob:',config.url,'https://*.googleusercontent.com'],'upgrade-insecure-requests':origin.startsWith('https')?[]:null}}}))
 app.get('/health',(q,s)=>s.json({ok:true}))
 app.get('/config.js',(q,s)=>s.type('js').send('window.arena='+JSON.stringify(config)))
 const assets=path.resolve(__dirname,'../node_modules')
@@ -35,6 +35,18 @@ api.use(async(q,s,next)=>{
  q.uid=user.id;q.bucket=q.db.storage.from('posters');next()
 })
 api.use(express.json({limit:'128kb'}))
+api.post('/academy',async(q,s)=>{
+ const {op,p={}}=q.body||{}
+ if(typeof op!=='string'||!p||typeof p!=='object'||Array.isArray(p))fail(400,'Invalid academy request.')
+ const {data,error}=await q.db.rpc('academy_action',{op,p})
+ if(error){
+  if(error.code==='23505')fail(409,({pay:'Payment already pending or reference already used.',save:'Use a unique branch name and distinct slot times.',join:'You already have an enrollment or pending request.'})[op]||'This record already exists.')
+  if(error.code==='P0002')fail(409,'Record unavailable. Refresh and check the selection.')
+  if(error.code==='23514'||error.code==='23502'||error.code?.startsWith('22'))fail(422,'Check required values, dates, times, map link, phone and PIN.')
+  read({error})
+ }
+ s.json(data)
+})
 require('./src/selections')(api,read,fail)
 api.get('/profile',async(q,s)=>s.json(read(await q.db.from('profiles').select('*').eq('id',q.uid).single())))
 api.post('/poster',rateLimit({windowMs:60000,limit:10}),express.raw({type:['image/jpeg','image/png','image/webp'],limit:'5mb'}),async(q,s)=>{

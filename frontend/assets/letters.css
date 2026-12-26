@@ -181,3 +181,7 @@ form [aria-invalid=true]{border-color:#eb8e82}
 .roster-person[aria-pressed=true]{background:#302a21;border-color:var(--gold)}
 .roster-person:disabled span:last-child{color:var(--soft)}
 @media(max-width:520px){.roster-person{flex-wrap:wrap}}
+
+.dash-tabs.arena-sections{grid-template-columns:repeat(4,minmax(0,1fr))}
+#academyLink em{font-style:normal}#academyBadge{border-radius:2rem;padding:1px 6px;font-size:11px;background:var(--gold);color:#101626}
+@media(max-width:950px){#academyLink em{display:none}.arena-sections button{flex-direction:column;font-size:clamp(10px,2.8vw,14px);gap:3px}.arena-sections{gap:2px}#academyBadge{position:absolute;right:0;top:0}}

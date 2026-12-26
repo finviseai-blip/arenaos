@@ -61,8 +61,8 @@ function home(){
  ball($('canvas'))
 }
 function auth(signup){
- main.innerHTML=`<form class="panel auth"><div class="tag">ArenaOS by FinviseAI</div><h1>${signup?'Create account':'Welcome back'}</h1>${signup?field('full_name','Full name','text','','maxlength="100" autocomplete="name"'):''}${field('email','Email address','email','','autocomplete="email"')}${field('password','Password','password','','minlength="'+(signup?8:1)+'" autocomplete="'+(signup?'new':'current')+'-password"')}<button class="btn gold">${signup?'Create account':'Sign in'}</button><p class="text-center mt-3"><a href="${signup?'login':'signup'}.html">${signup?'Already registered? Sign in':'New to Arena OS? Create an account'}</a></p></form>`
- submit(async({email,password,full_name})=>{
+ main.innerHTML=`<form class="panel auth"><div class="tag">ArenaOS by FinviseAI</div><h1>${signup?'Create account':'Welcome back'}</h1>${signup?field('full_name','Full name','text','','maxlength="100" autocomplete="name"')+field('phone','Mobile number (optional)','tel','','data-optional autocomplete="tel" pattern="[+]?[0-9]{7,15}"'):''}${field('email','Email address','email','','autocomplete="email"')}${field('password','Password','password','','minlength="'+(signup?8:1)+'" autocomplete="'+(signup?'new':'current')+'-password"')}<button class="btn gold">${signup?'Create account':'Sign in'}</button><p class="text-center mt-3"><a href="${signup?'login':'signup'}.html">${signup?'Already registered? Sign in':'New to Arena OS? Create an account'}</a></p></form>`
+ submit(async({email,password,full_name,phone})=>{
  email=email.trim().toLowerCase()
  if(signup){
   const response=await fetch(arena.url+'/functions/v1/arena-signup',{
@@ -78,6 +78,10 @@ function auth(signup){
  if(error||!data.session){
   if(signup)return go('login.html','Account created. Please sign in with your password.')
   throw error||Error('Sign in failed. Please retry.')
+ }
+ if(signup&&phone){
+  const {error}=await db.from('profiles').update({phone}).eq('id',data.user.id)
+  if(error)return go('dashboard.html','Signed in. Mobile number could not be saved.')
  }
  go('dashboard.html')
  })
@@ -103,9 +107,14 @@ function dashboard(){
  ['sliders','Manage tournaments','Your events and team rosters','my-tournaments.html']]]]
  const badge=c=>c?'<span hidden class="'+c+'"></span>':''
  main.innerHTML=`<section class="profile">${/^https:\/\/[a-z0-9.-]+\.googleusercontent\.com\//i.test(user.profile_picture)?`<img src="${esc(user.profile_picture)}" alt="Profile">`:`<span class="avatar">${esc(user.full_name[0].toUpperCase())}</span>`}<div><h1>Welcome, ${esc(user.full_name)}</h1><small>${esc(user.email)}</small></div></section>`+
- `<div class="dash-tabs" role="tablist" aria-label="Dashboard sections">${sections.map(([name,i],k)=>`<button id="tab${k}" role="tab" aria-controls="part${k}">${icon(i)}${name}${badge(['letter-count','','host-count'][k])}</button>`).join('')}</div>
+ `<div class="dash-tabs arena-sections" role="tablist" aria-label="Dashboard sections">${sections.map(([name,i],k)=>`<button id="tab${k}" role="tab" aria-controls="part${k}">${icon(i)}${name}${badge(['letter-count','','host-count'][k])}</button>`).join('')}<button type="button" id="academyLink" aria-label="Academy Management">${icon('mortarboard')}<strong>Academy<em> Management</em></strong><span id="academyBadge" hidden></span></button></div>
  ${sections.map(([name,i,items],k)=>`<section hidden class="dash-items" role="tabpanel" id="part${k}" aria-labelledby="tab${k}">${items.map(([symbol,title,desc,url,c])=>`<a href="${url}">${icon(symbol)}<div><strong>${title} ${badge(c)}</strong><small>${desc}</small></div>${icon('chevron-right')}</a>`).join('')}</section>`).join('')}
  <section id="trialBoard"></section>`
+ $('#academyLink').onclick=()=>go('academy.html')
+ const checkAcademy=()=>{if(!document.hidden)api('/academy','POST',{op:'unread'}).then(n=>{
+  const badge=$('#academyBadge');if(badge){badge.hidden=!(n>0);badge.textContent=n}
+ }).catch(()=>{})}
+ checkAcademy();setInterval(checkAcademy,30000)
  const tabs=[...main.querySelectorAll('[role=tab]')]
  function activate(n){
   tabs.forEach((tab,k)=>{
@@ -610,6 +619,7 @@ async function start(){
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshLetterCount()})
  }
  if(page==='index')return home()
+ if(page==='academy')return academyPage()
  if(authPage)return auth(page==='signup')
  const i=features.findIndex(x=>x[3]===page)
  if(page==='dashboard')dashboard()
