@@ -100,6 +100,7 @@ const features=[
  ['collection','My registered tournaments','Find the tournaments you’ve joined.','registered-tournaments','View tournaments'],
  ['clipboard-check','My Hosted Tournaments','Manage your drafts, registrations and player rosters.','my-tournaments','Manage tournaments']]
 function dashboard(){
+ document.body.classList.add('arena-home')
  const sections=[
  ['Trials','bullseye',[
  ['envelope-paper','Selection letters','Read and respond to invitations','selection-letters.html','letter-count'],
@@ -131,6 +132,13 @@ function dashboard(){
    $('#part'+k).hidden=k!==n
   })
   $('#trialBoard').hidden=n!==0
+  feed.hidden=n===0
+  search.value=''
+  search.placeholder=['Search trials, teams or venues','Search tournaments or locations','Search your tournaments'][n]
+  search.setAttribute('aria-label',search.placeholder)
+  current=n
+  if(n)loadEvents(n)
+  filterHome()
  }
  tabs.forEach((tab,k)=>{
   tab.onclick=()=>activate(k)
@@ -142,8 +150,39 @@ function dashboard(){
    activate(n)
   }
  })
+ let current=0,sequence=0
+ const profile=$('.profile'),sectionsBar=$('.arena-sections')
+ $('header .wrap').insertBefore(profile,nav)
+ nav.querySelector('.letter-nav').insertAdjacentHTML('beforeend','<span class="nav-caption">Selection letters</span>')
+ nav.querySelector('a[href="dashboard.html"]').insertAdjacentHTML('afterbegin',icon('grid-fill'))
+ $('#logout').insertAdjacentHTML('afterbegin',icon('box-arrow-right'))
+ sectionsBar.insertAdjacentHTML('afterend','<input id="home-search" type="search" autocomplete="off">')
+ const search=$('#home-search')
+ main.insertAdjacentHTML('beforeend','<section id="eventsFeed" hidden></section><p id="noResults" hidden>No matches. Try a different search.</p>')
+ const feed=$('#eventsFeed')
+ function filterHome(){
+  const q=search.value.trim().toLowerCase(),area=current?feed:$('#trialBoard')
+  const cards=[...area.querySelectorAll('article')]
+  for(const el of cards)el.hidden=!el.textContent.toLowerCase().includes(q)
+  $('#noResults').hidden=!q||!cards.length||cards.some(el=>!el.hidden)
+ }
+ search.oninput=filterHome
+ new MutationObserver(filterHome).observe($('#trialBoard'),{childList:true})
+ async function loadEvents(n){
+  const ticket=++sequence
+  feed.innerHTML='<p>Loading tournaments…</p>'
+  try{
+   let rows=await api(n===1?'/tournaments':'/my-tournaments')
+   if(ticket!==sequence||current!==n)return
+   if(n===1)rows=rows.filter(t=>t.start_date>=letterDate()).sort((a,b)=>a.start_date.localeCompare(b.start_date))
+   feed.innerHTML='<div class="intro"><h2>'+ (n===1?'Upcoming tournaments':'My hosted tournaments')+'</h2></div><div class="home-list">'+(rows.map(t=>`<article><a href="${esc(details(t))}"><img loading="lazy" alt="" src="${esc(t.image)}"><strong>${esc(t.tournament_name)}</strong><small>${esc(t.sport)} · ${esc(t.location)}</small><small>${date(t.start_date)} · ${esc(status(t))}</small></a></article>`).join('')||'<p>No tournaments yet.</p>')+'</div>'
+   filterHome()
+  }catch(err){if(ticket===sequence)feed.textContent=err.message}
+ }
  activate(0)
- if(new URLSearchParams(location.search).get('view')==='apply')trialBoard(false)
+ trialBoard(false).then(()=>{
+  if(new URLSearchParams(location.search).get('view')==='apply'&&current===0)$('#trialBoard').scrollIntoView()
+ }).catch(()=>{$('#trialBoard').textContent='Unable to load trials. Please refresh.'})
 }
 const pictureInput=(key,title)=>`<label>${title}<input type="file" name="${key}" required accept="image/jpeg,image/png,image/webp"></label>`
 function feeInputs(k,title){
@@ -298,6 +337,12 @@ async function trialBoard(host){
  (data.length?data.map((t,i)=>`<article class="panel mb-3"><small class="tag">${esc(t.team)} · ${t.deadline<letterDate()?'Expired':t.open?'Open':'Closed'} · ${+t.fee?money(t.fee):'Free'}</small><h2>${esc(t.title)}</h2>
  <p>${icon('geo-alt')} ${esc(t.venue)} · ${date(t.trial_date)} ${t.maps?link(t.maps,'View map'):''}<br>Apply by ${date(t.deadline)} (IST)</p>
  <p class="trial-copy">${esc(t.details)}</p>${trialActions(t,i,host)}</article>`).join(''):'<p class="panel">No trials yet.</p>')
+ if(!host&&document.body.classList.contains('arena-home')){
+  const shelf=document.createElement('div')
+  shelf.className='home-list'
+  for(const card of area.querySelectorAll('article'))shelf.append(card)
+  area.append(shelf)
+ }
  for(const d of area.querySelectorAll('[data-receipt]'))d.ontoggle=()=>{if(d.open)showProof(d.querySelector('div'),data[d.dataset.receipt].trial_applications[d.dataset.person].proof)}
  for(const d of area.querySelectorAll('[data-pay]'))d.ontoggle=async()=>{
   if(!d.open)return

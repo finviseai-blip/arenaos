@@ -30,6 +30,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
  if(req.url().includes('publish_trial'))published=req.postDataJSON()
  return r.fulfill({status:201,json:'ok'})
  }
+ if(!published)return r.fulfill({json:[]})
  const host=req.url().includes('trial_templates')
  return r.fulfill({json:[{...published.info,open:true,id:'123',trial_templates:{fixed:published.letter,fee:published.price},trial_applications:host||applied?[{player_id:'tester123',player:'Tester',status:host?'Accepted':'Verifying'}]:[]}]})
  })
