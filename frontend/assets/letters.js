@@ -114,7 +114,7 @@ async function letterDialog(f,m,canAnswer=false,image=null){
  const needsQR=paidLetter&&!img.payment_qr
  const expired=f.deadline<letterDate()
  dialog.innerHTML=`<div class="letter-bar"><strong>${esc(m.player)}</strong>${m.status?letterStatus(m):''}${letterAction('dismiss','Close')}</div>
- <div class="letter-info"><p>${esc(f.team)} · ${esc(f.tournament)} · ${money(m.fee)}</p><small><span id="currentContact">${esc(m.contact_email||'')} ${esc(m.mobile||'')}</span> · Deadline ${letterDay(f.deadline)} IST</small>
+ <div class="letter-info">${canAnswer?safetyButton('letter',m.id):safetyButton('member',m.recipient)}<p>${esc(f.team)} · ${esc(f.tournament)} · ${money(m.fee)}</p><small><span id="currentContact">${esc(m.contact_email||'')} ${esc(m.mobile||'')}</span> · Deadline ${letterDay(f.deadline)} IST</small>
  ${canAnswer?'<p class="mt-2">Sent by an Arena OS member. Confirm the federation and any fee independently before paying.</p>':'<small class="d-block">Member ID · '+esc(m.recipient)+'</small>'}
  ${canAnswer&&m.status==='Pending'&&!expired?`<form class="accept-form" hidden>
  <div class="accept-body">
@@ -406,7 +406,7 @@ async function composeLetter(existing,adding=false,trial=null){
   const applicants=trial?.trial_applications||[],registered=new Set(applicants.map(p=>p.player_id))
   const roster=trial?`<section class="panel mb-3"><h2>${esc(trial.title)} · Registered players (${applicants.length})</h2>
   <p>${applicants.length?'Select accepted applicants to receive a letter.':'No applications yet. You can invite other members below.'}</p>
-  <div id="trialRoster">${applicants.map((p,j)=>`<button type="button" class="roster-person" data-person="${j}" ${p.status==='Accepted'?'':'disabled'}><span><strong>${esc(p.player)}</strong><small> · ${esc(p.player_id.slice(0,8))}</small></span><span>${p.status==='Verifying'?'Payment pending':p.status==='Rejected'?'Rejected':'+ Add'}</span></button>`).join('')}</div></section>`:''
+  <div id="trialRoster">${applicants.map((p,j)=>`<button type="button" class="roster-person" data-person="${j}" ${p.status==='Accepted'?'':'disabled'}><span><strong>${esc(p.player)}</strong><small> · ${esc(p.player_id.slice(0,8))}</small></span><span>${p.status==='Verifying'?'Payment pending':p.status==='Rejected'?'Rejected':'+ Add'}</span></button>${safetyButton('member',p.player_id)}`).join('')}</div></section>`:''
   step(3).innerHTML=`${roster}${adding?'<p><strong>'+esc(fixed.tournament)+'</strong> · '+esc(fixed.team)+' · '+esc(fixed.reference)+'<br>'+previous.length+' already sent. Only new players receive a letter.</p>':''}<section class="panel"><label for="findMember">${trial?"Search other members who did not apply":"Registered members"}</label><div class="member-picker"><input id="findMember" role="combobox" aria-controls="found" aria-expanded="true" aria-autocomplete="list" autocomplete="off" type="search" placeholder="Search by name, full email or user ID" maxlength="254">${icon('search')}</div><div id="found" role="listbox" aria-multiselectable="true" aria-label="Registered members"></div><small id="directoryStatus" role="status"></small></section>
   <form class="member-form"><h2 class="mt-4" id="total"></h2><div id="memberRows"></div><div class="actions">${letterAction('previous','Previous')}<button class="btn gold">Next · Review</button></div></form>`
   const search=$('#findMember'),found=$('#found'),table=$('#memberRows')
@@ -475,6 +475,7 @@ async function composeLetter(existing,adding=false,trial=null){
      option.innerHTML='<span><strong>'+esc(person.full_name)+'</strong><small>'+esc(person.id)+'</small></span><span>'+(option.disabled?'✓ Added':'+ Add')+'</span>'
      option.onclick=()=>choose(person)
      found.append(option)
+     option.insertAdjacentHTML('afterend',safetyButton('member',person.id))
     }
     cursor=people.at(-1)?.id
     more=people.length===25
@@ -495,7 +496,7 @@ async function composeLetter(existing,adding=false,trial=null){
    if(e.key==='Escape'){e.preventDefault();search.value='';search.oninput();return}
    if(!['ArrowDown','ArrowUp','Enter'].includes(e.key))return
    e.preventDefault()
-   const options=()=>[...found.querySelectorAll('button:enabled')]
+   const options=()=>[...found.querySelectorAll('[data-member]:enabled')]
    const index=options().indexOf(active)
    if(e.key==='Enter')return (active||options()[0])?.click()
    if(e.key==='ArrowUp')return highlight(options()[Math.max(0,index-1)])

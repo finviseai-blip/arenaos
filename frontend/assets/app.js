@@ -25,7 +25,7 @@ function leaveSession(){
  // Stop dependent page rendering and error handlers while navigating.
  return new Promise(()=>{})
 }
-document.querySelector('footer')?.insertAdjacentHTML('beforeend','<div class="policy-links"><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms</a><a href="/delete-account.html">Delete account</a><a href="/support.html">Support</a></div>')
+document.querySelector('footer')?.insertAdjacentHTML('beforeend','<div class="policy-links"><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms</a><a href="/delete-account.html">Delete account</a><a href="/safety.html">Safety</a><a href="/support.html">Support</a></div>')
 const page=location.pathname.split('/').pop().replace('.html','')||'index'
 const id=new URLSearchParams(location.search).get('id')
 const path='/tournaments/'+encodeURIComponent(id)
@@ -69,14 +69,99 @@ function home(){
  main.innerHTML=`<section class="hero"><div><span class="tag">ArenaOS by FinviseAI</span><h1>Your game.<br><b>Your arena.</b></h1><p>Host a tournament, bring your team to the pitch, and manage every registration in one place.</p><div class="actions">${link(user?'selection-letters.html':'signup.html',(user?'Selection Letters <span class="letter-count" aria-live="polite" hidden></span>':'Get started')+' &nbsp; '+icon('arrow-up-right'),true)}${link(user?'join-tournament.html':'login.html',user?'Join a tournament':'Sign in')}</div></div><canvas width="1200" height="1200" aria-label="Gold and midnight football"></canvas></section>`
  ball($('canvas'))
 }
+// Only identifiers are sent. The database resolves the author of each item.
+function safetyButton(kind,id,owner){
+ if(!id||id===user.id||owner===user.id)return ''
+ return '<button type="button" class="safety-action" data-safety="'+kind+'" data-ref="'+esc(id)+'">'+icon('shield-exclamation')+' Report or block</button>'
+}
+async function safetyCall(op,p={}){
+ const {data,error}=await db.rpc('safety',{op,p})
+ if(error)throw Error(error.code==='P0001'?error.message:'Safety service unavailable. Please refresh or contact support.')
+ return data
+}
+const safetyChoice=`<label>Who manages this account?<select required name="account"><option value="">Select one</option><option value="personal">I am 18 or older and manage my own account</option><option value="guardian">I am a parent or guardian managing a minor’s account</option><option value="minor">I am under 18</option></select></label>
+<p class="safety-help">Under 18? Ask a parent or guardian to manage the account with you before continuing. Guardian accounts stay out of member search and only receive new selection letters from hosts who accepted their trial application. Never share passwords, private photos or payment codes.</p>`
+function safetyModal(title,body,mandatory=false){
+ const d=document.createElement('dialog')
+ d.className='arena-safety'
+ d.setAttribute('aria-label',title)
+ d.innerHTML='<h2>'+esc(title)+'</h2>'+body+'<p role="alert"></p>'+(mandatory?'':'<button type="button" class="btn" data-dismiss>Close</button>')
+ document.body.append(d)
+ if(mandatory)d.oncancel=e=>e.preventDefault()
+ else d.querySelector('[data-dismiss]').onclick=()=>d.close()
+ d.onclose=()=>d.remove()
+ d.showModal()
+ return d
+}
+async function safetyConsent(){
+ const d=safetyModal('Play safely',`<form>${safetyChoice}
+ <label class="policy-check"><input type="checkbox" required><span>I agree to the <a href="/terms.html">Terms of Use</a>, <a href="/safety.html">Community Standards</a> and <a href="/privacy.html">Privacy Policy</a>.</span></label>
+ <button class="btn gold">Continue</button> <button type="button" class="btn" data-exit>Sign out</button></form><a href="/delete-account.html">Delete account</a>`,true)
+ d.querySelector('[data-exit]').onclick=()=>$('#logout').click()
+ return new Promise(resolve=>{
+  d.querySelector('form').onsubmit=async e=>{
+   e.preventDefault()
+   const account=e.target.elements.account.value
+   try{
+    if(account==='minor')throw Error('Please ask your parent or guardian to take over. Do not continue on your own.')
+    await safetyCall('accept',{version:'safety-1',account})
+    d.close();resolve()
+   }catch(err){d.querySelector('[role=alert]').textContent=err.message}
+  }
+ })
+}
+async function safetyCenter(){
+ const s=await safetyCall('state')
+ const d=safetyModal('Safety centre',`<p><a href="/safety.html">Community Standards</a> · <a href="/support.html">Get help or appeal</a></p>
+ <h3>Player privacy</h3>${s.protected?'<p>Protected mode is on. Your account is hidden from member search. Only hosts who accepted your trial application can send new letters.</p>':'<p>Hide your name from member search and limit new letters to hosts who accepted your trial application.</p><button class="btn" data-protect>Enable protected mode</button>'}
+ <h3>Blocked members and hidden content</h3>
+ ${s.filters.map((x,i)=>`<p>${esc(x.label)} · ${esc(x.kind)} <button class="btn mini" data-undo="${i}">${x.kind==='member'?'Unblock':'Show again'}</button></p>`).join('')||'<p>Nothing blocked or hidden.</p>'}
+ <h3>My reports</h3>${s.reports.map(x=>`<p>#${esc(x.id)} · ${esc(x.category)} · ${esc(x.kind)}<br><strong>${esc(x.status)}</strong></p>`).join('')||'<p>No reports yet.</p>'}`)
+ d.onclick=async e=>{
+  const i=e.target.dataset.undo
+  try{
+   if(i!==undefined)await safetyCall('restore',s.filters[i])
+   else if(e.target.hasAttribute('data-protect')&&confirm('Enable protected mode? Only support can review a request to turn this off.'))await safetyCall('protect')
+   else return
+   location.reload()
+  }catch(err){d.querySelector('[role=alert]').textContent=err.message}
+ }
+}
+document.addEventListener('click',e=>{
+ const trigger=e.target.closest('[data-safety]')
+ if(!trigger)return
+ e.preventDefault();e.stopPropagation()
+ const kind=trigger.dataset.safety,id=trigger.dataset.ref
+ const d=safetyModal('Report or block',`<p>Reports go privately to FinviseAI. For immediate danger, contact local emergency services. Never attach or forward abusive images.</p>
+ <form>${kind==='member'?'<strong>Report this member</strong>':'<label>Report<select name="target"><option value="content">This '+esc(kind)+'</option><option value="member">The member who shared it</option></select></label>'}
+ <label>Reason<select name="category" required><option value="">Choose a reason</option>${['Child safety','Harassment or threats','Sexual or violent content','Hate or discrimination','Fraud or impersonation','Privacy violation','Spam or other'].map(x=>'<option>'+x+'</option>').join('')}</select></label>
+ <label>What happened? (optional)<textarea name="note" rows="3" maxlength="1000" placeholder="Leave out passwords and financial information"></textarea></label>
+ <button class="btn gold">Submit report</button></form>
+ <hr><p>Blocking limits new interactions and hides public listings. Shared membership and transaction records remain. Manage blocks in Profile → Safety centre.</p>
+ ${kind==='member'?'':'<button class="btn" data-op="hide">Hide this '+esc(kind)+'</button>'}
+ <button class="btn danger" data-op="block">Block member</button>`)
+ const run=async(op,fields={})=>{
+  if(op!=='report'&&!confirm(op==='block'?'Block this member and reload the page? Unsaved edits will be lost.':'Hide this item and reload the page?'))return
+  try{
+   const result=await safetyCall(op,{kind,id,...fields})
+   if(op!=='report')return location.reload()
+   d.querySelector('form').replaceWith(document.createTextNode(result.message))
+   d.querySelector('[role=alert]').textContent=''
+  }catch(err){d.querySelector('[role=alert]').textContent=err.message}
+ }
+ d.querySelector('form').onsubmit=ev=>{ev.preventDefault();run('report',Object.fromEntries(new FormData(ev.target)))}
+ d.querySelectorAll('[data-op]').forEach(b=>b.onclick=()=>run(b.dataset.op))
+},true)
+
 function auth(signup){
- main.innerHTML=`<form class="panel auth"><div class="tag">ArenaOS by FinviseAI</div><h1>${signup?'Create account':'Welcome back'}</h1>${signup?field('full_name','Full name','text','','maxlength="100" autocomplete="name"')+field('phone','Mobile number (optional)','tel','','data-optional autocomplete="tel" pattern="[+]?[0-9]{7,15}"'):''}${field('email','Email address','email','','autocomplete="email"')}${field('password','Password','password','','minlength="'+(signup?8:1)+'" autocomplete="'+(signup?'new':'current')+'-password"')}${signup?'<label class="policy-check"><input required type="checkbox" name="policy_version" value="2026-12-28"><span>I accept the <a href="/privacy.html">Privacy Policy</a> and <a href="/terms.html">Terms of Use</a>. I understand how to <a href="/delete-account.html">delete my account</a>.</span></label>':''}<button class="btn gold">${signup?'Create account':'Sign in'}</button><p class="text-center mt-3"><a href="${signup?'login':'signup'}.html">${signup?'Already registered? Sign in':'New to Arena OS? Create an account'}</a></p></form>`
- submit(async({email,password,full_name,phone,policy_version})=>{
+ main.innerHTML=`<form class="panel auth"><div class="tag">ArenaOS by FinviseAI</div><h1>${signup?'Create account':'Welcome back'}</h1>${signup?field('full_name','Full name','text','','maxlength="100" autocomplete="name"')+field('phone','Mobile number (optional)','tel','','data-optional autocomplete="tel" pattern="[+]?[0-9]{7,15}"'):''}${field('email','Email address','email','','autocomplete="email"')}${field('password','Password','password','','minlength="'+(signup?8:1)+'" autocomplete="'+(signup?'new':'current')+'-password"')}${signup?safetyChoice+'<label class="policy-check"><input required type="checkbox" name="policy_version" value="2026-12-28"><span>I accept the <a href="/privacy.html">Privacy Policy</a>, <a href="/terms.html">Terms of Use</a> and <a href="/safety.html">Community Standards</a>. I understand how to <a href="/delete-account.html">delete my account</a>.</span></label>':''}<button class="btn gold">${signup?'Create account':'Sign in'}</button><p class="text-center mt-3"><a href="${signup?'login':'signup'}.html">${signup?'Already registered? Sign in':'New to Arena OS? Create an account'}</a></p></form>`
+ submit(async({email,password,full_name,phone,policy_version,account})=>{
+ if(signup&&!['personal','guardian'].includes(account))throw Error('Please ask a parent or guardian to manage your account before signing up.')
  email=email.trim().toLowerCase()
  if(signup){
   const response=await fetch(arena.url+'/functions/v1/arena-signup',{
    method:'POST',headers:{apikey:arena.key,Authorization:'Bearer '+arena.key,'Content-Type':'application/json'},
-   body:JSON.stringify({email,password,policy_version,full_name:full_name.trim()})
+   body:JSON.stringify({email,password,policy_version,account,standards:'safety-1',full_name:full_name.trim()})
   })
   if(!response.ok){
    const reason=await response.json().catch(()=>({}))
@@ -88,6 +173,7 @@ function auth(signup){
   if(signup)return go('login.html','Account created. Please sign in with your password.')
   throw error||Error('Sign in failed. Please retry.')
  }
+ if(signup)await safetyCall('accept',{version:'safety-1',account})
  if(signup&&phone){
   const {error}=await db.from('profiles').update({phone}).eq('id',data.user.id)
   if(error)return go('dashboard.html','Signed in. Mobile number could not be saved.')
@@ -175,7 +261,7 @@ function dashboard(){
    let rows=await api(n===1?'/tournaments':'/my-tournaments')
    if(ticket!==sequence||current!==n)return
    if(n===1)rows=rows.filter(t=>t.start_date>=letterDate()).sort((a,b)=>a.start_date.localeCompare(b.start_date))
-   feed.innerHTML='<div class="intro"><h2>'+ (n===1?'Upcoming tournaments':'My hosted tournaments')+'</h2></div><div class="home-list">'+(rows.map(t=>`<article><a href="${esc(details(t))}"><img loading="lazy" alt="" src="${esc(t.image)}"><strong>${esc(t.tournament_name)}</strong><small>${esc(t.sport)} · ${esc(t.location)}</small><small>${date(t.start_date)} · ${esc(status(t))}</small></a></article>`).join('')||'<p>No tournaments yet.</p>')+'</div>'
+   feed.innerHTML='<div class="intro"><h2>'+ (n===1?'Upcoming tournaments':'My hosted tournaments')+'</h2></div><div class="home-list">'+(rows.map(t=>`<article><a href="${esc(details(t))}"><img loading="lazy" alt="" src="${esc(t.image)}"><strong>${esc(t.tournament_name)}</strong><small>${esc(t.sport)} · ${esc(t.location)}</small><small>${date(t.start_date)} · ${esc(status(t))}</small></a>${safetyButton('tournament',t.id,t.host_user_id)}</article>`).join('')||'<p>No tournaments yet.</p>')+'</div>'
    filterHome()
   }catch(err){if(ticket===sequence)feed.textContent=err.message}
  }
@@ -317,7 +403,7 @@ async function showProof(container,key){
 function trialActions(t,i,host){
  const people=t.trial_applications,expired=t.deadline<letterDate(),fee=Number(t.fee)
  const status=p=>p.status==='Verifying'?'Payment verification pending':esc(p.status)
- if(host)return `${people.map((p,j)=>p.status!=='Verifying'?'':`<div class="trial-player"><strong>${esc(p.player)} · Payment pending</strong>
+ if(host)return `${people.map((p,j)=>p.status!=='Verifying'?'':`<div class="trial-player"><strong>${esc(p.player)} · Payment pending</strong>${safetyButton('member',p.player_id)}
  ${p.proof?`<details data-receipt="${i}" data-person="${j}"><summary>Payment screenshot</summary><div>Loading…</div>
  ${p.status==='Verifying'?`<p>Check ${money(fee)} against your bank transactions.</p><button class="btn gold" data-review-trial="${i}" data-person="${j}" data-ok="1">Confirm payment</button> <button class="btn danger" data-review-trial="${i}" data-person="${j}">Reject payment</button>`:''}</details>`:''}</div>`).join('')}
  <div class="actions mt-3"><button class="btn gold" data-pick="${i}">Send selection letters</button>${expired?'':'<button class="btn" data-toggle="'+i+'">'+(t.open?'Close':'Reopen')+' applications</button>'}<button type="button" class="btn danger" data-delete-trial="${i}">Delete trial</button></div>
@@ -336,7 +422,7 @@ async function trialBoard(host){
  area.innerHTML=`<div class="intro"><h2>${host?'My trials':'Trials & applications'}</h2>${host?link('host-selection.html?trial=new','+ Host trial'):''}</div>`+
  (data.length?data.map((t,i)=>`<article class="panel mb-3"><small class="tag">${esc(t.team)} · ${t.deadline<letterDate()?'Expired':t.open?'Open':'Closed'} · ${+t.fee?money(t.fee):'Free'}</small><h2>${esc(t.title)}</h2>
  <p>${icon('geo-alt')} ${esc(t.venue)} · ${date(t.trial_date)} ${t.maps?link(t.maps,'View map'):''}<br>Apply by ${date(t.deadline)} (IST)</p>
- <p class="trial-copy">${esc(t.details)}</p>${trialActions(t,i,host)}</article>`).join(''):'<p class="panel">No trials yet.</p>')
+ <p class="trial-copy">${esc(t.details)}</p>${trialActions(t,i,host)}${host?'':safetyButton('trial',t.id,t.host_id)}</article>`).join(''):'<p class="panel">No trials yet.</p>')
  if(!host&&document.body.classList.contains('arena-home')){
   const shelf=document.createElement('div')
   shelf.className='home-list'
@@ -409,7 +495,7 @@ async function list(mode){
  function render(){
  const matches=rows.filter(t=>t.tournament_name.toLowerCase().includes($('.filters input').value.trim().toLowerCase())&&(!personal||!$('#period').value||$('#period').value===(t.end_date<letterDate()?'Past':t.start_date>letterDate()?'Upcoming':'Ongoing'))&&(personal?['sport','location']:['sport','location','tournament_format','state']).every(k=>!$('#'+k).value||$('#'+k).value===(k==='state'?status(t):t[k])))
  if($('#sort')?.value)matches.reverse()
- $('.grid').innerHTML=matches.map(t=>`<article class="tile">${poster(t)}<h2>${esc(t.tournament_name)}</h2><p class="summary">${esc(t.description)}</p>${facts(t)}${teamsFor(t).map(rosterLink).join("")}<div class="actions mt-auto">${link(details(t),'View details',!mine[t.id])}${mine[t.id]?link(details(t)+'#cards','My player ID',true):''}${t.host_user_id===user.id?link(details(t)+'#manage','Manage'):''}</div></article>`).join('')||'<p class="panel">'+(rows.length?'No matching tournaments.':personal?'No tournaments linked yet.':mode===3?'Your tournaments will appear here.':mode===2?'No published tournaments have received registrations yet.':'No tournaments have been published yet.')+'</p>'
+ $('.grid').innerHTML=matches.map(t=>`<article class="tile">${poster(t)}<h2>${esc(t.tournament_name)}</h2><p class="summary">${esc(t.description)}</p>${facts(t)}${safetyButton('tournament',t.id,t.host_user_id)}${teamsFor(t).map(rosterLink).join("")}<div class="actions mt-auto">${link(details(t),'View details',!mine[t.id])}${mine[t.id]?link(details(t)+'#cards','My player ID',true):''}${t.host_user_id===user.id?link(details(t)+'#manage','Manage'):''}</div></article>`).join('')||'<p class="panel">'+(rows.length?'No matching tournaments.':personal?'No tournaments linked yet.':mode===3?'Your tournaments will appear here.':mode===2?'No published tournaments have received registrations yet.':'No tournaments have been published yet.')+'</p>'
  }
  $('.filters').oninput=render;render()
  if(personal)submit(async({code})=>{
@@ -452,12 +538,12 @@ async function host(){
 }
 async function detail(){
  const t=await api(path),mine=t.host_user_id===user.id
- main.innerHTML=`<section class="detail"><article>${poster(t)}<h1>${esc(t.tournament_name)}</h1><p class="summary">${esc(t.description)}</p></article><article class="panel"><h2>Tournament details</h2>${facts(t)}<a href="${esc(t.maps_link)}" rel="noopener noreferrer" target="_blank">${icon('geo-alt')} Open Google Maps</a><div class="actions">${status(t)==='Open'?link('register-team.html?id='+id,'Join tournament',true):'Registration '+status(t).toLowerCase()}${mine?link('#manage','Manage'):''}</div></article></section>`
+ main.innerHTML=`<section class="detail"><article>${poster(t)}<h1>${esc(t.tournament_name)}</h1><p class="summary">${esc(t.description)}</p></article><article class="panel"><h2>Tournament details</h2>${facts(t)}${safetyButton('tournament',t.id,t.host_user_id)}<a href="${esc(t.maps_link)}" rel="noopener noreferrer" target="_blank">${icon('geo-alt')} Open Google Maps</a><div class="actions">${status(t)==='Open'?link('register-team.html?id='+id,'Join tournament',true):'Registration '+status(t).toLowerCase()}${mine?link('#manage','Manage'):''}</div></article></section>`
  const [cards,personal]=await Promise.all([api(path+'/cards'),entries()])
  showCards(t,cards,personal[t.id])
  if(!mine)return
  const teams=await api(path+'/registrations')
- main.insertAdjacentHTML('beforeend',`<section class="panel mt-4" id="manage"><div class="tag">Host controls</div><h2 class="mt-2">Manage tournament</h2><div class="actions">${link('host-tournament.html?id='+id,'Edit tournament')}<button class="btn" id="publish">${t.status==='draft'?'Publish':'Unpublish'}</button><button class="btn" id="closeReg" ${t.closed&&(Date.parse(t.registration_deadline)<=Date.now()||t.registered>=t.maximum_teams)?'disabled':''}>${t.closed?'Reopen':'Close'} registration</button><button id="remove" class="btn danger">Delete tournament</button></div><h2 class="mt-5">Registered teams (${teams.length})</h2>${teams.map(x=>`<details><summary>${esc(x.team_name)} · ${esc(x.registration_status)}</summary><p class="mt-3">Captain · ${esc(x.captain_name)} · ${esc(x.captain_email)} · ${esc(x.captain_phone)}</p><ol>${x.team_players.map(p=>`<li>${esc(p.full_name)}${p.is_captain?' (Captain)':''}, age ${ageOf(p.dob)} · ${esc(p.player_id)} · ${esc(p.email)} · ${esc(p.phone)} <button class="btn mini danger my-2" data-member="${esc(p.id)}">Remove player</button></li>`).join('')}</ol></details>`).join('')||'<p>No registrations yet.</p>'}</section>`)
+ main.insertAdjacentHTML('beforeend',`<section class="panel mt-4" id="manage"><div class="tag">Host controls</div><h2 class="mt-2">Manage tournament</h2><div class="actions">${link('host-tournament.html?id='+id,'Edit tournament')}<button class="btn" id="publish">${t.status==='draft'?'Publish':'Unpublish'}</button><button class="btn" id="closeReg" ${t.closed&&(Date.parse(t.registration_deadline)<=Date.now()||t.registered>=t.maximum_teams)?'disabled':''}>${t.closed?'Reopen':'Close'} registration</button><button id="remove" class="btn danger">Delete tournament</button></div><h2 class="mt-5">Registered teams (${teams.length})</h2>${teams.map(x=>`<details><summary>${esc(x.team_name)} · ${esc(x.registration_status)}</summary><p class="mt-3">Captain · ${esc(x.captain_name)} · ${esc(x.captain_email)} · ${esc(x.captain_phone)}</p>${safetyButton('member',x.registered_by||x.captain_user_id)}<ol>${x.team_players.map(p=>`<li>${esc(p.full_name)}${p.is_captain?' (Captain)':''}, age ${ageOf(p.dob)} · ${esc(p.player_id)} · ${esc(p.email)} · ${esc(p.phone)} <button class="btn mini danger my-2" data-member="${esc(p.id)}">Remove player</button></li>`).join('')}</ol></details>`).join('')||'<p>No registrations yet.</p>'}</section>`)
  $('#manage').addEventListener('click',e=>{
   const member=e.target.dataset.member
   if(!member)return
@@ -667,6 +753,7 @@ async function start(){
  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
  }
  if(session){
+ if(user.safetyAccepted===false)await safetyConsent()
  nav.insertAdjacentHTML('afterbegin','<a class="letter-nav" href="selection-letters.html" aria-label="Selection letters">'+icon('envelope')+' <span class="letter-count" hidden></span></a>')
  refreshLetterCount()
  setInterval(()=>{if(!document.hidden)refreshLetterCount()},12000)
@@ -749,7 +836,8 @@ function mountAccount(){
  box.innerHTML=`<button id="accountToggle" aria-label="Profile" aria-expanded="false" aria-controls="accountPanel"></button>
  <section id="accountPanel" hidden><div class="account-id"></div>
  <button id="editAccount">${icon('pencil-square')} Edit details</button>
- <a class="delete-link" href="/delete-account.html">${icon("trash")} Delete account</a>
+ <button id="safetyCentre">${icon('shield-check')} Safety centre</button>
+ <a class="delete-link"  href="/delete-account.html">${icon("trash")} Delete account</a>
  <button id="logout">${icon('box-arrow-right')} Sign out</button></section>`
  nav.after(box)
  const trigger=$('#accountToggle'),panel=$('#accountPanel')
@@ -763,6 +851,7 @@ function mountAccount(){
  trigger.onclick=()=>{if(panel.hidden){panel.hidden=false;trigger.setAttribute('aria-expanded','true')}else close()}
  for(const event of ['click','focusin'])document.addEventListener(event,e=>{if(!box.contains(e.target))close()})
  box.onkeydown=e=>{if(e.key==='Escape'){close();trigger.focus()}}
+ $('#safetyCentre').onclick=()=>{close();safetyCenter().catch(e=>notice(e.message))}
  $('#editAccount').onclick=()=>{
   close()
   const modal=document.createElement('dialog')

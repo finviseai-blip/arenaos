@@ -444,3 +444,16 @@ main.legal{max-width:780px;line-height:1.65;overflow-wrap:anywhere}
 .legal :is(input,textarea,select){display:block;width:100%;margin-top:5px}
 .legal [role=status]:not(:empty){margin-top:16px;padding:16px;border-radius:14px;background:#fff3d4;color:#462f00}
 @media(max-width:760px){.arena-home footer:has(.policy-links){display:block;padding-bottom:100px}}
+.arena-safety{margin:auto;width:min(94vw,480px);max-height:88dvh;overflow:auto;color:#241f18;background:white;border:1px solid #ebddc4;border-radius:20px;padding:22px;box-shadow:0 20px 90px #23190030}
+.arena-safety::backdrop{background:#23190066}
+.arena-safety h2{font-size:25px}
+.arena-safety h3{font-size:18px;margin-top:18px}
+.arena-safety label{display:block;margin:12px 0}
+.arena-safety :is(textarea,select){display:block;width:100%;margin-top:6px}
+.arena-safety a{color:#805500;text-decoration:underline}
+.arena-safety [role=alert]{color:#962b1d}
+.arena-safety .policy-check{display:flex;align-items:start;gap:10px}
+.arena-safety .policy-check input{width:20px;height:20px;flex:none;appearance:auto}
+.arena-safety p,.safety-help{font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+body button.safety-action{display:inline-flex;align-items:center;gap:5px;background:#fff9ee;color:#754b00;border:1px solid #efdfbf;padding:7px 10px;font-size:12px;font-weight:650;border-radius:12px;min-height:36px;width:auto;margin:8px 0}
+body button.safety-action:hover{background:#ffedc9}

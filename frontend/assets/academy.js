@@ -117,14 +117,14 @@ async function academyPage(){
  }
 
 
- const about=b=>{const s=school(b);return `${actions(media(s.logo)+tag(s.sport))}<h2>${e(s.name)} · ${e(b.name)}</h2><p>${e(b.address)}, ${e(b.city)}, ${e(b.state)} ${e(b.pin)}</p>
+ const about=b=>{const s=school(b);if(s.restricted)return '<p>Academy listing hidden. Membership records remain available.</p>';return `${C?'':safetyButton('academy',s.id)}${actions(media(s.logo)+tag(s.sport))}<h2>${e(s.name)} · ${e(b.name)}</h2><p>${e(b.address)}, ${e(b.city)}, ${e(b.state)} ${e(b.pin)}</p>
  ${actions(D.media.filter(x=>x.branch===b.id).map(x=>media(x.path)).join(''))}<p>${days(b.id).map(n=>week[n]).join(' · ')}</p>
  ${choices(b.id).map(([,t])=>tag(t)).join(' ')}${tiles(Object.fromEntries(Object.entries(plans).map(([n,t])=>[t,money(fee(b.id,n))])))}
  ${actions(link(b.map,icon('geo-alt')+' Directions')+btn('details',detail===b.id?'Hide details':'View details',b.id))}
  ${detail===b.id?`<p>${e(s.description)}</p><p>${e(s.contact)} · ${e(b.phone)}</p><small>Academy ID ${s.id}</small>`:''}`}
  function explore(){
  return `<details class="afilters"><summary>${icon('sliders')} Filters <small id="resultCount">${B.length} branches</small> ${icon('chevron-down')}</summary>`+form('search',grid(['Academy','Sport','City','State','Location','Max monthly ₹','Training at'].map((t,i)=>opt('s'+i,t,'',i===5?'number':i===6?'time':'search')).join(''))+actions(ok('Apply filters')+btn('clearFilters','Clear filters')))+`</details><h2 class="apublished">Published academies</h2>`+
- `<div class="acards">${B.map(b=>`<section class="panel" data-card="${b.id}">${about(b)}${!M?actions(btn('joinBox','Join academy',b.id,true)):''}</section>`).join('')||empty('No academies have been published yet.')}</div><p id="none" hidden>No matching branches.</p>`
+ `<div class="acards">${B.map(b=>`<section class="panel" data-card="${b.id}">${about(b)}${!M&&!school(b).restricted?actions(btn('joinBox','Join academy',b.id,true)):''}</section>`).join('')||empty('No academies have been published yet.')}</div><p id="none" hidden>No matching branches.</p>`
  }
  function joinBox(){
  const b=branch(selection),opts=choices(b.id).filter(([id])=>!slot(id).capacity||slot(id).used<slot(id).capacity)
@@ -154,7 +154,7 @@ async function academyPage(){
  const contact=r=>tiles({'Email':r.email,'Phone':r.phone,'Date of birth':r.dob,'Emergency':r.emergency,Guardian:r.guardian||'—','Joining date':r.joined,'Training slot':slotName(r.slot)})
  const percent=rows=>rows.length?Math.round(rows.filter(x=>x.mark==='Present').length*100/rows.length)+'%':'—'
  function requests(g){
- return panel('Join requests',g.filter(r=>['Requested','Proposed','Accepted'].includes(r.status)).map(r=>`<article>${tag(r.status==='Accepted'?'Awaiting payment':r.status)}<h3>${profile(r)}</h3>${contact(r)}
+ return panel('Join requests',g.filter(r=>['Requested','Proposed','Accepted'].includes(r.status)).map(r=>`<article>${tag(r.status==='Accepted'?'Awaiting payment':r.status)}<h3>${profile(r)}</h3>${safetyButton('member',r.player)}${contact(r)}
  ${r.status==='Requested'?actions(btn('accept','Accept',r.id,true))+form('propose',sel('slot','Suggest another time',choices(bid).filter(([id])=>id!==r.slot)),'Request confirmation',r.id):''}
  ${r.proposed?'Offered '+e(slotName(r.proposed)):''}${actions(r.status==='Accepted'?btn('remove','Withdraw approval',r.id):btn('reject','Reject',r.id))}</article>`).join('')||empty('No open join requests.'))
  }
@@ -169,7 +169,7 @@ async function academyPage(){
  return table('Player|Status|Joined|Slot|Attendance|Plan|Valid through|Renewal|Payment|Profile',rows.map(r=>[profile(r),tag(r.status),r.joined,e(slotName(r.slot)),percent(by(A,r.id)),plans[r.plan],plus(r.due,-1),r.due,payStatus(r),btn('profile','View profile',r.id)]))
  }
  function info(r){
- return panel(profile(r),contact(r)+tiles({Plan:plans[r.plan],Status:r.status,Through:plus(r.due,-1),Renewal:r.due,Overall:percent(by(A,r.id)),'This month':percent(by(A,r.id).filter(a=>a.day.startsWith(today.slice(0,7))))})+
+ return panel(profile(r),(C?safetyButton('member',r.player):'')+contact(r)+tiles({Plan:plans[r.plan],Status:r.status,Through:plus(r.due,-1),Renewal:r.due,Overall:percent(by(A,r.id)),'This month':percent(by(A,r.id).filter(a=>a.day.startsWith(today.slice(0,7))))})+
  (C?form('remarks',opt('reason','Coach remarks',r.remarks,'textarea'),'Save remarks',r.id)+(r.status==='Active'?form('move',sel('slot','Assigned slot',choices(r.branch),r.slot),'Change slot',r.id)+actions(btn('remove','Remove member',r.id)):''):`<p>${e(r.remarks)}</p>`)+actions(btn('card','Download membership card',r.id)))
  }
  function overview(g){
@@ -240,7 +240,7 @@ async function academyPage(){
  const unread=()=>D.alerts.filter(x=>!x.seen).length
  function inbox(){
  return (C?panel('Announcement',form('post',sel('audience','Send to',[['all','All academy players'],['branch','Current branch'],['slot','Filtered slots'],['selected','Selected players below']])+`<details><summary>Choose players</summary>${active.map(r=>`<label><input type="checkbox" name="target" value="${r.id}"> ${e(r.name)} · ${e(branch(r.branch).name)} · ${e(slotName(r.slot))}</label>`).join('')}</details>`+inp('message','Message','','textarea')+opt('scheduled','Schedule · IST (blank sends now)','','datetime-local'),'Send announcement'))+panel('Sent and scheduled',table('Message|Scheduled IST|Status',D.posts.map(x=>[e(x.message),stamp(x.scheduled),x.delivered?'Sent':'Scheduled']))):'')+
- panel('Notifications · '+unread(),actions(btn('read','Mark all as read'))+(D.alerts.map(x=>`<article>${tag(x.category)} <small>${stamp(x.created)} IST</small><p>${x.seen?'':'<b>● </b>'}${e(x.message)}</p>${actions(btn('open','Open',x.id)+(!x.seen?btn('read','Mark as read',x.id):''))}</article>`).join('')||empty('You’re up to date.')))
+ panel('Notifications · '+unread(),actions(btn('read','Mark all as read'))+(D.alerts.map(x=>`<article>${x.category==='Announcement'?safetyButton('post',x.dedupe):''}${tag(x.category)} <small>${stamp(x.created)} IST</small><p>${x.seen?'':'<b>● </b>'}${e(x.message)}</p>${actions(btn('open','Open',x.id)+(!x.seen?btn('read','Mark as read',x.id):''))}</article>`).join('')||empty('You’re up to date.')))
  }
  function coach(){
  if(!S.length||editing)return editor()

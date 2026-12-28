@@ -63,7 +63,10 @@ api.post('/academy',async(q,s)=>{
  s.json(data)
 })
 require('./src/selections')(api,read,fail)
-api.get('/profile',async(q,s)=>s.json(read(await q.db.from('profiles').select('*').eq('id',q.uid).single())))
+api.get('/profile',async(q,s)=>{
+ const [profile,state]=await Promise.all([q.db.from('profiles').select('*').eq('id',q.uid).single(),q.db.rpc('safety',{op:'consent',p:{}})])
+ s.json({...read(profile),safetyAccepted:read(state).accepted})
+})
 api.post('/poster',rateLimit({windowMs:60000,limit:10}),express.raw({type:['image/jpeg','image/png','image/webp'],limit:'5mb'}),async(q,s)=>{
  let bytes
  try{
