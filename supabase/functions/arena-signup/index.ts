@@ -17,6 +17,7 @@ Deno.serve(async req => {
   const body = await req.json().catch(()=>null)
   if (!body || typeof body.email!=="string" || typeof body.full_name!=="string" ||
       typeof body.password!=="string") return respond(400,"Enter name, email and password.")
+  if(body.policy_version!=="2026-12-28")return respond(400,"Refresh the signup page and accept the Privacy Policy and Terms before registering.")
   const email=body.email.trim().toLowerCase(), full_name=body.full_name.trim(), password=body.password
   if (!full_name || full_name.length>100 || email.length>254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
       password.length<8 || new TextEncoder().encode(password).length>72)
@@ -29,7 +30,7 @@ Deno.serve(async req => {
     if(quota.error) return respond(503,"Registration temporarily unavailable.")
     if(!quota.data) return respond(429,"Too many signups. Try again in a few minutes.")
     const {error}=await admin.auth.admin.createUser({
-      email,password,email_confirm:true,user_metadata:{full_name},app_metadata:{arena_direct:true}
+      email,password,email_confirm:true,user_metadata:{full_name},app_metadata:{arena_direct:true,policy_version:body.policy_version,policy_accepted_at:new Date().toISOString()}
     })
     if(error){
       if(error.status>=500)return respond(503,"Registration temporarily unavailable.")

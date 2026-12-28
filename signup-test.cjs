@@ -11,6 +11,7 @@ async function run(){
   await p.goto(base+'/signup.html')
   const fill=async pw=>{
    if(await p.locator('[name=full_name]').count())await p.fill('[name=full_name]','Direct QA')
+   if(await p.locator('[name=policy_version]').count())await p.check('[name=policy_version]')
    await p.fill('[name=email]',email)
    await p.fill('[name=password]',pw)
    await p.click('form button.gold')

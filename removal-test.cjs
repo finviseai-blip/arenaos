@@ -5,7 +5,7 @@ async function run(){
  try{
  const conf=require('./config')
  for(const u of users){
- const r=await fetch(conf.url+'/functions/v1/arena-signup',{method:'POST',headers:{apikey:conf.key,Authorization:'Bearer '+conf.key,'Content-Type':'application/json'},body:JSON.stringify({email:u.email,password:u.pw,full_name:'Direct QA'})})
+ const r=await fetch(conf.url+'/functions/v1/arena-signup',{method:'POST',headers:{apikey:conf.key,Authorization:'Bearer '+conf.key,'Content-Type':'application/json'},body:JSON.stringify({email:u.email,password:u.pw,policy_version:'2026-12-28',full_name:'Direct QA'})})
  assert.equal(r.status,201)
  }
  const pages=[]

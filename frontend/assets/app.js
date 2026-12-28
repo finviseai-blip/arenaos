@@ -25,6 +25,7 @@ function leaveSession(){
  // Stop dependent page rendering and error handlers while navigating.
  return new Promise(()=>{})
 }
+document.querySelector('footer')?.insertAdjacentHTML('beforeend','<div class="policy-links"><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms</a><a href="/delete-account.html">Delete account</a><a href="/support.html">Support</a></div>')
 const page=location.pathname.split('/').pop().replace('.html','')||'index'
 const id=new URLSearchParams(location.search).get('id')
 const path='/tournaments/'+encodeURIComponent(id)
@@ -69,13 +70,13 @@ function home(){
  ball($('canvas'))
 }
 function auth(signup){
- main.innerHTML=`<form class="panel auth"><div class="tag">ArenaOS by FinviseAI</div><h1>${signup?'Create account':'Welcome back'}</h1>${signup?field('full_name','Full name','text','','maxlength="100" autocomplete="name"')+field('phone','Mobile number (optional)','tel','','data-optional autocomplete="tel" pattern="[+]?[0-9]{7,15}"'):''}${field('email','Email address','email','','autocomplete="email"')}${field('password','Password','password','','minlength="'+(signup?8:1)+'" autocomplete="'+(signup?'new':'current')+'-password"')}<button class="btn gold">${signup?'Create account':'Sign in'}</button><p class="text-center mt-3"><a href="${signup?'login':'signup'}.html">${signup?'Already registered? Sign in':'New to Arena OS? Create an account'}</a></p></form>`
- submit(async({email,password,full_name,phone})=>{
+ main.innerHTML=`<form class="panel auth"><div class="tag">ArenaOS by FinviseAI</div><h1>${signup?'Create account':'Welcome back'}</h1>${signup?field('full_name','Full name','text','','maxlength="100" autocomplete="name"')+field('phone','Mobile number (optional)','tel','','data-optional autocomplete="tel" pattern="[+]?[0-9]{7,15}"'):''}${field('email','Email address','email','','autocomplete="email"')}${field('password','Password','password','','minlength="'+(signup?8:1)+'" autocomplete="'+(signup?'new':'current')+'-password"')}${signup?'<label class="policy-check"><input required type="checkbox" name="policy_version" value="2026-12-28"><span>I accept the <a href="/privacy.html">Privacy Policy</a> and <a href="/terms.html">Terms of Use</a>. I understand how to <a href="/delete-account.html">delete my account</a>.</span></label>':''}<button class="btn gold">${signup?'Create account':'Sign in'}</button><p class="text-center mt-3"><a href="${signup?'login':'signup'}.html">${signup?'Already registered? Sign in':'New to Arena OS? Create an account'}</a></p></form>`
+ submit(async({email,password,full_name,phone,policy_version})=>{
  email=email.trim().toLowerCase()
  if(signup){
   const response=await fetch(arena.url+'/functions/v1/arena-signup',{
    method:'POST',headers:{apikey:arena.key,Authorization:'Bearer '+arena.key,'Content-Type':'application/json'},
-   body:JSON.stringify({email,password,full_name:full_name.trim()})
+   body:JSON.stringify({email,password,policy_version,full_name:full_name.trim()})
   })
   if(!response.ok){
    const reason=await response.json().catch(()=>({}))
@@ -748,6 +749,7 @@ function mountAccount(){
  box.innerHTML=`<button id="accountToggle" aria-label="Profile" aria-expanded="false" aria-controls="accountPanel"></button>
  <section id="accountPanel" hidden><div class="account-id"></div>
  <button id="editAccount">${icon('pencil-square')} Edit details</button>
+ <a class="delete-link" href="/delete-account.html">${icon("trash")} Delete account</a>
  <button id="logout">${icon('box-arrow-right')} Sign out</button></section>`
  nav.after(box)
  const trigger=$('#accountToggle'),panel=$('#accountPanel')
