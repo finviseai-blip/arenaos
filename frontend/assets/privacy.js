@@ -25,4 +25,7 @@ if(form){
   }catch{result.textContent='Connection interrupted. Contact support to check your request before retrying.'}
   finally{button.disabled=false;result.focus()}
  }
+ const fields=form.querySelector('fieldset')
+ if(fields&&window.arena?.url&&window.arena?.key)fields.disabled=false
+ else if(fields)result.textContent='Unable to load the secure form. Please refresh.'
 }
