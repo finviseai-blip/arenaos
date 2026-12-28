@@ -15,12 +15,12 @@ async function run(){
  await p.route('https://*.supabase.co/**',r=>r.fulfill({status:400,json:{error:'invalid_grant',message:'Invalid refresh token'}}))
  await p.route('**/api/**',r=>r.fulfill(['valid','revoked'].includes(mode)&&!r.request().url().endsWith('/count')?{json:{full_name:'Tester',email:'tester@example.org'}}:mode==='valid'?{json:{count:0,payments:0}}:{status:401,json:{error:'Sign in again.'}}))
  await p.goto(base+(mode==='signup'?'/signup.html':'/dashboard.html'),{waitUntil:'commit'})
- if(mode==='valid')await p.locator('.profile').waitFor()
+ if(mode==='valid')await p.locator('#accountToggle').waitFor()
  else{
  await p.waitForURL('**/'+(mode==='guest'?'login':'signup')+'.html')
  await p.locator('form.auth').waitFor()
  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),null)
- assert.equal(await p.locator('#notice:visible,.profile,nav a[href="dashboard.html"]').count(),0)
+ assert.equal(await p.locator('#notice:visible,#accountToggle,nav a[href="dashboard.html"]').count(),0)
  }
  console.log(mode,'passed')
  await p.close()

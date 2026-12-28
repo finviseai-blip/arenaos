@@ -80,6 +80,8 @@ async function run(){
  assert.equal((await call(h)).status,404)
  assert.equal(await h.evaluate(async eventId=>(await db.rpc('player_cards',{event_id:eventId})).data.length,path.split("/").pop()),0)
  console.log('Confirmed published event deletion passed')
+ await c.click('#accountToggle')
+ c.once('dialog',d=>d.accept())
  await c.locator('#logout').click()
  await c.waitForURL('**/login.html')
  await c.goto(base+'/dashboard.html')

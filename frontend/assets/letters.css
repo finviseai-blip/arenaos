@@ -412,3 +412,22 @@ body .arena-sections button[aria-selected=true] i{color:#cf8800}
 .arena-home .dash-items .letter-count{right:calc(50% - 36px);top:0}
 .arena-home .arena-sections button[aria-selected=true]{box-shadow:0 2px white}
 @media(max-width:760px){.arena-home .home-list{grid-auto-columns:44%}.arena-home header nav a[href="dashboard.html"]{color:#895400}}
+/* Account controls stay above the scrolling dashboard. */
+body header:has(.account-box){position:sticky;top:0;z-index:50;background:white}
+header:has(.account-box) nav{margin-left:auto}
+.account-box{position:relative;margin-left:6px}
+#accountToggle{display:grid;place-items:center;border:1px solid #efc76a;padding:3px;background:white;border-radius:50%}
+.account-box :is(b,img){display:grid;place-items:center;width:38px;height:38px;flex:none;border-radius:50%;background:linear-gradient(135deg,#ffdd89,#ffb522);color:#231f19;font-size:15px;object-fit:cover}
+#accountPanel{position:absolute;top:calc(100% + 9px);right:0;width:min(280px,92vw);padding:15px;border:1px solid #efe5d1;border-radius:18px;background:white;box-shadow:0 6px 34px #23170029;color:#231f19;text-align:left}
+.account-id,#accountPanel button{display:flex;align-items:center;gap:12px}
+.account-id{border-bottom:1px solid #eee7db;padding-bottom:16px;margin-bottom:9px;overflow-wrap:anywhere;font-size:17px}
+.account-id small{display:block;color:#736e65;font-size:14px;font-weight:400}
+#accountPanel button{width:100%;border:0;background:white;color:inherit;border-radius:12px;padding:14px;font-size:15px;font-weight:650}
+#accountPanel button:hover,#accountPanel button:focus-visible{background:#fff6de}
+#accountPanel i{font-size:19px;color:#996100}
+#accountPanel button:after{content:'›';margin-left:auto;color:#897851}
+#accountEditor{width:min(400px,94vw);margin:auto;border:none;border-radius:20px;padding:24px;background:white;color:#231f19}
+#accountEditor::backdrop{background:#25190466}
+#accountEditor label{display:block;margin:15px 0}
+#accountEditor input{width:100%;display:block;margin-top:5px}
+#accountEditor p{color:#982d22}

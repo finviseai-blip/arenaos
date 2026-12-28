@@ -115,8 +115,7 @@ function dashboard(){
  ['plus-circle','Host tournament','Create a new competition','host-tournament.html'],
  ['sliders','Manage tournaments','Your events and team rosters','my-tournaments.html']]]]
  const badge=c=>c?'<span hidden class="'+c+'"></span>':''
- main.innerHTML=`<section class="profile">${/^https:\/\/[a-z0-9.-]+\.googleusercontent\.com\//i.test(user.profile_picture)?`<img src="${esc(user.profile_picture)}" alt="Profile">`:`<span class="avatar">${esc(user.full_name[0].toUpperCase())}</span>`}<div><h1>Welcome, ${esc(user.full_name)}</h1><small>${esc(user.email)}</small></div></section>`+
- `<div class="dash-tabs arena-sections" role="tablist" aria-label="Dashboard sections">${sections.map(([name,i],k)=>`<button id="tab${k}" role="tab" aria-controls="part${k}">${icon(i)}${name}${badge(['letter-count','','host-count'][k])}</button>`).join('')}<button type="button" id="academyLink" aria-label="Academy Management">${icon('mortarboard')}<strong>Academy<em> Management</em></strong><span id="academyBadge" hidden></span></button></div>
+ main.innerHTML= `<div class="dash-tabs arena-sections" role="tablist" aria-label="Dashboard sections">${sections.map(([name,i],k)=>`<button id="tab${k}" role="tab" aria-controls="part${k}">${icon(i)}${name}${badge(['letter-count','','host-count'][k])}</button>`).join('')}<button type="button" id="academyLink" aria-label="Academy Management">${icon('mortarboard')}<strong>Academy<em> Management</em></strong><span id="academyBadge" hidden></span></button></div>
  ${sections.map(([name,i,items],k)=>`<section hidden class="dash-items" role="tabpanel" id="part${k}" aria-labelledby="tab${k}">${items.map(([symbol,title,desc,url,c])=>`<a href="${url}">${icon(symbol)}<div><strong>${title} ${badge(c)}</strong><small>${desc}</small></div>${icon('chevron-right')}</a>`).join('')}</section>`).join('')}
  <section id="trialBoard"></section>`
  $('#academyLink').onclick=()=>go('academy.html')
@@ -151,11 +150,11 @@ function dashboard(){
   }
  })
  let current=0,sequence=0
- const profile=$('.profile'),sectionsBar=$('.arena-sections')
- $('header .wrap').insertBefore(profile,nav)
+ const sectionsBar=$('.arena-sections')
+
  nav.querySelector('.letter-nav').insertAdjacentHTML('beforeend','<span class="nav-caption">Selection letters</span>')
  nav.querySelector('a[href="dashboard.html"]').insertAdjacentHTML('afterbegin',icon('grid-fill'))
- $('#logout').insertAdjacentHTML('afterbegin',icon('box-arrow-right'))
+
  sectionsBar.insertAdjacentHTML('afterend','<input id="home-search" type="search" autocomplete="off">')
  const search=$('#home-search')
  main.insertAdjacentHTML('beforeend','<section id="eventsFeed" hidden></section><p id="noResults" hidden>No matches. Try a different search.</p>')
@@ -659,9 +658,10 @@ async function start(){
  if(sessionStorage.message&&authPage){notice(sessionStorage.message);sessionStorage.removeItem('message')}
  if(!session&&!authPage&&page!=='index')return location.replace('login.html')
  if(session&&authPage)return location.replace('dashboard.html')
- nav.innerHTML=session?'<a href="dashboard.html">Dashboard</a><button class="btn mini" id="logout">Sign out</button>':'<a href="login.html">Sign in</a>'+link('signup.html','Get started',true)
+ nav.innerHTML=session?'<a href="dashboard.html">Dashboard</a>':'<a href="login.html">Sign in</a>'+link('signup.html','Get started',true)
  if(session){
- $('#logout').onclick=async()=>{loggingOut=true;const {error}=await db.auth.signOut({scope:'local'});if(error){loggingOut=false;notice(error.message)}else leaveSession()}
+ mountAccount()
+ $('#logout').onclick=async()=>{if(!confirm('Are you sure you want to sign out of Arena OS?'))return;loggingOut=true;const {error}=await db.auth.signOut({scope:'local'});if(error){loggingOut=false;notice(error.message)}else leaveSession()}
  db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')leaveSession()})
  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
  }
@@ -740,4 +740,57 @@ function ball(canvas){
  }
  circle(R,arenaColor('highlight'),3)
  c.fillStyle=glow(-216,-258,175,[arenaColor('bg')+'88',arenaColor('highlight')+'00']);c.fillRect(-450,-450,900,900)
+}
+
+function mountAccount(){
+ const box=document.createElement('div')
+ box.className='account-box'
+ box.innerHTML=`<button id="accountToggle" aria-label="Profile" aria-expanded="false" aria-controls="accountPanel"></button>
+ <section id="accountPanel" hidden><div class="account-id"></div>
+ <button id="editAccount">${icon('pencil-square')} Edit details</button>
+ <button id="logout">${icon('box-arrow-right')} Sign out</button></section>`
+ nav.after(box)
+ const trigger=$('#accountToggle'),panel=$('#accountPanel')
+ function refresh(){
+  const initials=user.full_name.trim().split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]).join('').toUpperCase()
+  trigger.innerHTML=/^https:\/\/[a-z0-9.-]+\.googleusercontent\.com\//i.test(user.profile_picture)?`<img src="${esc(user.profile_picture)}" alt="">`:`<b>${esc(initials)}</b>`
+  $('.account-id').innerHTML=trigger.innerHTML+`<div><strong>${esc(user.full_name)}</strong><small>${esc(user.email)}</small></div>`
+ }
+ refresh()
+ function close(){panel.hidden=true;trigger.setAttribute('aria-expanded','false')}
+ trigger.onclick=()=>{if(panel.hidden){panel.hidden=false;trigger.setAttribute('aria-expanded','true')}else close()}
+ for(const event of ['click','focusin'])document.addEventListener(event,e=>{if(!box.contains(e.target))close()})
+ box.onkeydown=e=>{if(e.key==='Escape'){close();trigger.focus()}}
+ $('#editAccount').onclick=()=>{
+  close()
+  const modal=document.createElement('dialog')
+  modal.id='accountEditor'
+  modal.setAttribute('aria-labelledby','accountTitle')
+  modal.innerHTML=`<form><h2 id="accountTitle">Edit details</h2>
+   <label>Full name<input name="full_name" autocomplete="name" required maxlength="100" pattern=".*\\S.*" value="${esc(user.full_name)}"></label>
+   <label>Mobile number<input name="phone" type="tel" required autocomplete="tel" maxlength="16" pattern="[+]?[0-9]{7,15}" title="Enter 7 to 15 digits, optionally starting with +" value="${esc(user.phone)}"></label>
+   <p role="alert"></p><button class="btn gold">Save changes</button> <button class="btn" type="button">Cancel</button></form>`
+  document.body.append(modal)
+  const form=modal.querySelector('form')
+  form.querySelector('[type=button]').onclick=()=>modal.close()
+  modal.onclose=()=>{modal.remove();trigger.focus()}
+  form.onsubmit=async e=>{
+   e.preventDefault()
+   const full_name=form.elements.full_name.value.trim(),phone=form.elements.phone.value
+   if(!full_name)return
+   const buttons=form.querySelectorAll('button')
+   buttons.forEach(b=>b.disabled=true)
+   modal.oncancel=e=>e.preventDefault()
+   try{
+    const {data,error}=await db.from('profiles').update({full_name,phone}).eq('id',user.id).select('full_name,phone').single()
+    if(error)throw error
+    Object.assign(user,data)
+    refresh()
+    modal.close()
+    notice('Profile updated')
+   }catch{form.querySelector('p').textContent='Unable to save your details. Please try again.'}
+   finally{buttons.forEach(b=>b.disabled=false);modal.oncancel=null}
+  }
+  modal.showModal()
+ }
 }
