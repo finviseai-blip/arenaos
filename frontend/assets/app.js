@@ -80,7 +80,7 @@ async function safetyCall(op,p={}){
  return data
 }
 const safetyChoice=`<label>Who manages this account?<select required name="account"><option value="">Select one</option><option value="personal">I am 18 or older and manage my own account</option><option value="guardian">I am a parent or guardian managing a minor’s account</option><option value="minor">I am under 18</option></select></label>
-<p class="safety-help">Under 18? Ask a parent or guardian to manage the account with you before continuing. Guardian accounts stay out of member search and only receive new selection letters from hosts who accepted their trial application. Never share passwords, private photos or payment codes.</p>`
+<p class="safety-help">For players aged 5–17, a verified parent or guardian must manage the account. Use only the adult’s name and contact details at sign-up. Guardian accounts stay out of member search and only receive new selection letters from hosts who accepted their trial application. Never share passwords, private photos or payment codes.</p>`
 function safetyModal(title,body,mandatory=false){
  const d=document.createElement('dialog')
  d.className='arena-safety'
@@ -94,9 +94,11 @@ function safetyModal(title,body,mandatory=false){
  return d
 }
 async function safetyConsent(){
+ const child=await adultCheck()
  const d=safetyModal('Play safely',`<form>${safetyChoice}
  <label class="policy-check"><input type="checkbox" required><span>I agree to the <a href="/terms.html">Terms of Use</a>, <a href="/safety.html">Community Standards</a> and <a href="/privacy.html">Privacy Policy</a>.</span></label>
  <button class="btn gold">Continue</button> <button type="button" class="btn" data-exit>Sign out</button></form><a href="/delete-account.html">Delete account</a>`,true)
+ if(child){d.querySelector('select').value='guardian';d.querySelector('option[value=personal]').disabled=true}
  d.querySelector('[data-exit]').onclick=()=>$('#logout').click()
  return new Promise(resolve=>{
   d.querySelector('form').onsubmit=async e=>{
@@ -113,6 +115,7 @@ async function safetyConsent(){
 async function safetyCenter(){
  const s=await safetyCall('state')
  const d=safetyModal('Safety centre',`<p><a href="/safety.html">Community Standards</a> · <a href="/support.html">Get help or appeal</a></p>
+ <h3>Family supervision</h3><button class="btn" data-family>Set up guardian controls</button><p>For ages 5–17. This locks sharing until a guardian verifies their identity.</p>
  <h3>Player privacy</h3>${s.protected?'<p>Protected mode is on. Your account is hidden from member search. Only hosts who accepted your trial application can send new letters.</p>':'<p>Hide your name from member search and limit new letters to hosts who accepted your trial application.</p><button class="btn" data-protect>Enable protected mode</button>'}
  <h3>Blocked members and hidden content</h3>
  ${s.filters.map((x,i)=>`<p>${esc(x.label)} · ${esc(x.kind)} <button class="btn mini" data-undo="${i}">${x.kind==='member'?'Unblock':'Show again'}</button></p>`).join('')||'<p>Nothing blocked or hidden.</p>'}
@@ -120,7 +123,10 @@ async function safetyCenter(){
  d.onclick=async e=>{
   const i=e.target.dataset.undo
   try{
-   if(i!==undefined)await safetyCall('restore',s.filters[i])
+   if(e.target.hasAttribute('data-family')){
+    if(!confirm('Switch to guardian management? Sharing will lock immediately. Support verification is required to unlock.'))return
+    await familyAction('enrol')
+   }else if(i!==undefined)await safetyCall('restore',s.filters[i])
    else if(e.target.hasAttribute('data-protect')&&confirm('Enable protected mode? Only support can review a request to turn this off.'))await safetyCall('protect')
    else return
    location.reload()
@@ -153,8 +159,79 @@ document.addEventListener('click',e=>{
  d.querySelectorAll('[data-op]').forEach(b=>b.onclick=()=>run(b.dataset.op))
 },true)
 
-function auth(signup){
+async function familyAction(action,secret='',activation=''){
+ const {data,error}=await db.rpc('family_control',{action,secret,activation})
+ if(error||data?.error||!data)throw Error(data?.error||(error?.code==='P0001'?error.message:'Guardian controls unavailable. Please reload.'))
+ return data
+}
+function adultCheck(){
+ const d=safetyModal('Account manager',`<form><p>Enter the date of birth of the person managing this account. This check stays on your device.</p>
+ <label>Date of birth<input type="date" required name="born"></label>
+ <button class="btn gold">Continue</button></form><a href="/">Home</a>`,true)
+ return new Promise(resolve=>{
+  d.querySelector('form').onsubmit=e=>{
+   e.preventDefault()
+   const v=e.target.elements.born.value
+   const now=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Kolkata'})
+   if(!/^\d{4}-/.test(v)||v<'1900-01-01'||v>now){d.querySelector('[role=alert]').textContent='Check your date of birth.';return}
+   if(v>String(Number(now.slice(0,4))-18)+now.slice(4)){
+    d.querySelector('form').innerHTML='<p>Please give the device to your parent or guardian. They must manage registration and sharing for you.</p><button type="button" class="btn gold">Parent or guardian continues</button>'
+    d.querySelector('button').onclick=()=>{d.close();d.remove();resolve(true)}
+   }else{d.close();d.remove();resolve(false)}
+  }
+ })
+}
+async function familyGate(){
+ const state=await familyAction('status')
+ if(!state.managed)return
+ if(state.allowed){
+  const b=document.createElement('button')
+  b.className='btn';b.textContent='Lock sharing'
+  $('#safetyCentre').before(b)
+  b.onclick=async()=>{try{await familyAction('lock');location.reload()}catch(e){notice(e.message)}}
+  const expiry=Date.parse(state.until)
+  setTimeout(()=>location.reload(),Math.max(0,expiry-Date.now()+500))
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()>=expiry)location.reload()})
+  return
+ }
+ const d=safetyModal('Guardian controls',`<p>Children aged 5–17 need a parent or legal guardian to manage this account. Sharing is locked.</p>
+ ${state.verified?'':'<p>Use <a href="/support.html">Support → Guardian request</a> to arrange verification. Give only your own contact details. Do not upload ID documents or child details. After verification, use your one-time code within 30 minutes.</p>'}
+ <form>${state.verified?'':'<label>Activation code<input required autocomplete="off" name="activation" maxlength="24" minlength="24"></label>'}
+ <label>${state.verified?'Guardian PIN':'Create a private guardian PIN'}<input type="password" required name="secret" inputmode="numeric" autocomplete="off" pattern="[0-9]{6,12}" placeholder="6–12 digits"></label>
+ <p>Keep your PIN private. Strangers can misrepresent themselves. Never share your address, passwords or private photos. Meet coaches only with a trusted adult. Report unsafe contact in the Safety centre.</p>
+ <label class="policy-check"><input type="checkbox" required><span>As the guardian, I consent to supervised use and sharing registration, training and payment information with the selected organisers for 30 minutes. I can lock sharing in Profile.</span></label>
+ <button class="btn gold">Unlock for 30 minutes</button></form>
+ <button class="btn" data-exit>Sign out</button> <a href="/support.html">Help or PIN reset</a> · <a href="/delete-account.html">Delete account</a>`,true)
+ d.querySelector('[data-exit]').onclick=()=>$('#logout').click()
+ d.querySelector('form').onsubmit=async e=>{
+  e.preventDefault()
+  const f=e.target,b=f.querySelector('button')
+  b.disabled=true
+  try{
+   const result=await familyAction('unlock',f.elements.secret.value,f.elements.activation?.value)
+   if(result.allowed)location.reload()
+   else throw Error('Sharing remains locked.')
+  }catch(err){d.querySelector('[role=alert]').textContent=err.message;f.elements.secret.value='';b.disabled=false}
+ }
+ return new Promise(()=>{})
+}
+
+async function auth(signup){
+ const child=signup&&await adultCheck()
+
  main.innerHTML=`<form class="panel auth"><div class="tag">ArenaOS by FinviseAI</div><h1>${signup?'Create account':'Welcome back'}</h1>${signup?field('full_name','Full name','text','','maxlength="100" autocomplete="name"')+field('phone','Mobile number (optional)','tel','','data-optional autocomplete="tel" pattern="[+]?[0-9]{7,15}"'):''}${field('email','Email address','email','','autocomplete="email"')}${field('password','Password','password','','minlength="'+(signup?8:1)+'" autocomplete="'+(signup?'new':'current')+'-password"')}${signup?safetyChoice+'<label class="policy-check"><input required type="checkbox" name="policy_version" value="2026-12-28"><span>I accept the <a href="/privacy.html">Privacy Policy</a>, <a href="/terms.html">Terms of Use</a> and <a href="/safety.html">Community Standards</a>. I understand how to <a href="/delete-account.html">delete my account</a>.</span></label>':''}<button class="btn gold">${signup?'Create account':'Sign in'}</button><p class="text-center mt-3"><a href="${signup?'login':'signup'}.html">${signup?'Already registered? Sign in':'New to Arena OS? Create an account'}</a></p></form>`
+ if(signup){
+  const manager=$('[name=account]')
+  if(child){manager.value='guardian';manager.querySelector('option[value=personal]').disabled=true}
+  manager.onchange=()=>{
+   const family=manager.value==='guardian'
+   $('[name=full_name]').parentElement.firstChild.textContent=family?'Guardian’s full name':'Full name'
+   $('[name=email]').parentElement.firstChild.textContent=family?'Guardian’s email':'Email address'
+   $('[name=phone]').parentElement.hidden=family
+   $('[name=phone]').disabled=family
+  }
+  manager.onchange()
+ }
  submit(async({email,password,full_name,phone,policy_version,account})=>{
  if(signup&&!['personal','guardian'].includes(account))throw Error('Please ask a parent or guardian to manage your account before signing up.')
  email=email.trim().toLowerCase()
@@ -754,6 +831,7 @@ async function start(){
  }
  if(session){
  if(user.safetyAccepted===false)await safetyConsent()
+ await familyGate()
  nav.insertAdjacentHTML('afterbegin','<a class="letter-nav" href="selection-letters.html" aria-label="Selection letters">'+icon('envelope')+' <span class="letter-count" hidden></span></a>')
  refreshLetterCount()
  setInterval(()=>{if(!document.hidden)refreshLetterCount()},12000)

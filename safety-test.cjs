@@ -14,6 +14,7 @@ await p.addInitScript(()=>localStorage.setItem('sb-lwiltnxebivuhyfhkhzs-auth-tok
 await p.route('**/api/**',r=>r.fulfill({json:r.request().url().endsWith('/academy')?{role:'Player',today:'2026-12-26'}:{count:2,payments:1,safetyAccepted:false,full_name:'Arjun Sharma',id:'tester',email:'qa@example.invalid'}}))}
 await p.route('**/rest/v1/trials**',r=>r.fulfill({json:['City football trials','Regional selection','Athletic trials'].map((title,i)=>({id:String(i+1),host_id:'coach',title,team:'United FC',venue:'Mumbai',details:'',open:true,fee:0,deadline:'2028-06-01',trial_date:'2028-06-04',trial_applications:[]}))}))
 await p.route('**/api/*tournaments',r=>r.fulfill({json:[]}))
+await p.route('**/rest/v1/rpc/family_control',r=>r.fulfill({json:{managed:false}}))
 let ops=[]
 await p.route('**/rest/v1/rpc/safety',r=>{
  const x=r.request().postDataJSON();ops.push(x)
@@ -22,6 +23,8 @@ await p.route('**/rest/v1/rpc/safety',r=>{
 await p.goto((process.env.BASE_URL||'http://localhost:3089')+'/'+page+'.html')
 await p.waitForSelector('#accountToggle')
 
+await p.fill('[name=born]','1980-01-01')
+await p.click('.arena-safety .gold')
 await p.selectOption('[name=account]','minor')
 await p.check('.arena-safety input')
 await p.click('.arena-safety .gold')
