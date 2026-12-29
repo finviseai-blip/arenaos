@@ -1,6 +1,6 @@
 # Guardian setup for FinviseAI
 
-Support must verify the adult's age, identity, authority for the player aged 5–17, consent and control of the registered account before activation or PIN recovery. Use an approved process, for example an in-person review of original documents. Never solicit document uploads through support or collect the child's information during signup. Do not approve based on an email or checkbox alone. Stop if verification fails.
+Support must verify the adult's age, identity, authority for the player aged 13–17, consent and control of the registered account before activation or PIN recovery. Use an approved process, for example an in-person review of original documents. Never solicit document uploads through support or collect the child's information during signup. Do not approve based on an email or checkbox alone. Stop if verification fails.
 
 A trusted operator in the Supabase SQL editor can issue one code after verification. Substitute the verified adult's account UUID obtained in Authentication. Give the code privately to that adult. Do not paste it in tickets, logs or chat. A newly issued code revokes the previous PIN and session grant.
 
